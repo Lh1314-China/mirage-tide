@@ -7,8 +7,11 @@
 <p align="center">可逆图片混淆器。五档变换，离线运行，图片不出本机。</p>
 
 <p align="center">
+  <a href="https://github.com/Lh1314-China/mirage-tide/actions/workflows/ci.yml"><img src="https://github.com/Lh1314-China/mirage-tide/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+  <a href="https://securityscorecards.dev/viewer/?uri=github.com/Lh1314-China/mirage-tide"><img src="https://api.securityscorecards.dev/projects/github.com/Lh1314-China/mirage-tide/badge" alt="OpenSSF Scorecard" /></a>
   <a href="https://www.npmjs.com/package/mirage-tide"><img src="https://img.shields.io/npm/v/mirage-tide" alt="npm version" /></a>
   <a href="https://www.npmjs.com/package/mirage-tide"><img src="https://img.shields.io/npm/dm/mirage-tide" alt="npm downloads" /></a>
+  <img src="https://img.shields.io/badge/node-%3E%3D20-brightgreen" alt="node" />
   <img src="https://img.shields.io/badge/license-MIT-blue" alt="license" />
 </p>
 
@@ -55,6 +58,7 @@ mirage info 照片.obf.png
 - 手机浏览器打开 → 菜单「添加到主屏幕」→ 桌面上多一个图标，点开像 App
 - 电脑浏览器直接打开
 - **图片只在本机处理，不上传任何服务器**
+- 网页版只提供「嵌入图片」一种模式；想用独立的 `.key` 文件，请用命令行版（网页端读不回 `.key`，这一版先不给入口）
 
 或者下载**单文件版**（64 KB，双击就能开，完全离线）：
 

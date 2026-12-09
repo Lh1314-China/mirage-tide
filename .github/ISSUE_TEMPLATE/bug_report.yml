@@ -1,0 +1,65 @@
+name: Bug 报告
+description: 哪里不对、怎么复现
+labels: ['bug']
+body:
+  - type: markdown
+    attributes:
+      value: |
+        先看一眼 `CONTRIBUTING.md` 和已有 issue。安全漏洞请走 **Security → Report a vulnerability**，不要开公开 issue。
+
+  - type: input
+    id: version
+    attributes:
+      label: 版本
+      description: "`mirage --version` 或 npm 上的版本号"
+      placeholder: '0.2.0'
+    validations:
+      required: true
+
+  - type: dropdown
+    id: surface
+    attributes:
+      label: 在哪出的问题
+      options:
+        - 桌面 CLI
+        - 网页版
+        - 单文件包（dist/mirage-tide.html）
+        - 作为库引用
+    validations:
+      required: true
+
+  - type: input
+    id: env
+    attributes:
+      label: 环境
+      description: 系统 + Node 版本 + 浏览器（网页版）
+      placeholder: 'Windows 11 / Node 22 / Safari 16.3'
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      description: 越具体越好；有最小 PNG 或命令就直接贴
+      placeholder: |
+        1. mirage obfuscate a.png -l L5
+        2. ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: 期望 vs 实际
+      placeholder: |
+        期望：
+        实际：
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: 输出 / 截图（可选）
+      render: shell

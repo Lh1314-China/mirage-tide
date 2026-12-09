@@ -30,6 +30,18 @@
   "exports": {
     ".": "./src/index.js"
   },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Lh1314-China/mirage-tide.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Lh1314-China/mirage-tide/issues"
+  },
+  "homepage": "https://github.com/Lh1314-China/mirage-tide#readme",
+  "author": {
+    "name": "Lh1314-China",
+    "url": "https://github.com/Lh1314-China"
+  },
   "bin": {
     "mirage": "./bin/mirage.js"
   },
@@ -40,7 +52,7 @@
     "LICENSE"
   ],
   "engines": {
-    "node": ">=18"
+    "node": ">=20"
   },
   "dependencies": {
     "pngjs": "^7.0.0",
@@ -48,6 +60,9 @@
   },
   "scripts": {
     "test": "node --test",
-    "bench": "node bench/bench.mjs"
+    "bench": "node bench/bench.mjs",
+    "build:web": "node web/build-single.mjs",
+    "check:web": "node --check web/app.js && node --check web/lib/png.js && node --check web/lib/mirage.js",
+    "prepublishOnly": "npm test"
   }
 }
