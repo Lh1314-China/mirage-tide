@@ -1,0 +1,53 @@
+{
+  "name": "mirage-tide",
+  "version": "0.2.0",
+  "description": "潮汐 · mirage — 可逆图片混淆器：五档可逆变换（像素置换/Arnold/分块/混沌XOR），离线运行，图片不出本机，逐像素可还原",
+  "keywords": [
+    "image",
+    "image-obfuscation",
+    "image-scramble",
+    "image-encryption",
+    "reversible",
+    "obfuscate",
+    "deobfuscate",
+    "arnold-transform",
+    "arnold-cat-map",
+    "chaos",
+    "pixel-permutation",
+    "block-scramble",
+    "xor",
+    "cli",
+    "png",
+    "privacy",
+    "offline",
+    "compress",
+    "hide-image",
+    "obfuscation-tool"
+  ],
+  "license": "MIT",
+  "type": "module",
+  "main": "./src/index.js",
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "bin": {
+    "mirage": "./bin/mirage.js"
+  },
+  "files": [
+    "bin",
+    "src",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "pngjs": "^7.0.0",
+    "jpeg-js": "^0.4.4"
+  },
+  "scripts": {
+    "test": "node --test",
+    "bench": "node bench/bench.mjs"
+  }
+}
