@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0a1020">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="潮汐 mirage">
+<meta name="description" content="可逆图片混淆器：五档变换，逐像素可还原，图片不出本机">
+<link rel="manifest" href="manifest.json">
+<title>潮汐 mirage</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo"></div>
+      <div>
+        <h1>潮汐 <span>mirage</span></h1>
+        <p>可逆图片混淆 · 图片不出本机</p>
+      </div>
+    </div>
+    <span class="badge" id="badge">未选图</span>
+  </header>
+
+  <main class="main">
+    <!-- 选图区 -->
+    <div class="picker" id="picker">
+      <div class="pick-inner">
+        <div class="pick-icon">🖼️</div>
+        <p class="pick-title">选择或拍一张图</p>
+        <p class="pick-sub">图片只在本机处理，不会上传</p>
+        <label class="btn-pick">
+          选图片
+          <input type="file" id="fileInput" accept="image/*" hidden>
+        </label>
+      </div>
+    </div>
+
+    <!-- 预览区 -->
+    <div class="preview" id="preview" hidden>
+      <img id="previewImg" alt="预览">
+    </div>
+
+    <!-- 进度 -->
+    <div class="progress" id="progress" hidden>
+      <div class="spinner"></div>
+      <p id="progressText">处理中…</p>
+    </div>
+
+    <!-- 控制区 -->
+    <section class="panel" id="panel" hidden>
+      <div class="field">
+        <label>混淆档位</label>
+        <div class="levels" id="levels">
+          <button class="level" data-level="L1"><b>L1</b><span>像素置换</span></button>
+          <button class="level" data-level="L2"><b>L2</b><span>Arnold</span></button>
+          <button class="level" data-level="L3"><b>L3</b><span>分块</span></button>
+          <button class="level" data-level="L4"><b>L4</b><span>分块+异或</span></button>
+          <button class="level active" data-level="L5"><b>L5</b><span>Arnold+异或</span></button>
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="password">密码 <small>（留空 = 谁拿到都能解）</small></label>
+        <input type="password" id="password" placeholder="密码，或留空" autocomplete="off">
+        <p class="hint" id="pwHint">设了密码，只有知道密码的人能解；留空，谁拿到这张图都能解</p>
+      </div>
+
+      <div class="field">
+        <label>密钥存放</label>
+        <div class="segmented" id="keyMode">
+          <button class="seg active" data-mode="embedded">嵌入图片</button>
+          <button class="seg" data-mode="file">独立 .key</button>
+        </div>
+        <p class="hint" id="keyHint">元数据写进 PNG，图自带全部信息</p>
+      </div>
+
+      <div class="actions">
+        <button class="btn-primary" id="btnObf">混淆</button>
+        <button class="btn-secondary" id="btnDeobf">还原</button>
+      </div>
+    </section>
+
+    <!-- 结果 -->
+    <section class="result" id="result" hidden></section>
+  </main>
+
+  <footer class="foot">
+    <a href="https://github.com/Lh1314-China/mirage-tide" target="_blank" rel="noopener">GitHub</a>
+    <span>·</span>
+    <span>离线可用</span>
+  </footer>
+</div>
+<script type="module" src="app.js"></script>
+</body>
+</html>
