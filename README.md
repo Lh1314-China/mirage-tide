@@ -62,7 +62,7 @@ mirage info 照片.obf.png
 
 或者下载**单文件版**（64 KB，双击就能开，完全离线）：
 
-**[↓ mirage-tide-single.html](https://github.com/Lh1314-China/mirage-tide/releases/download/v0.2.0/mirage-tide-single.html)**
+**[↓ mirage-tide-single.html](https://github.com/Lh1314-China/mirage-tide/releases/latest/download/mirage-tide-single.html)**
 
 发给朋友、存 U 盘、断网都能用。
 

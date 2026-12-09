@@ -131,16 +131,21 @@ async function zlibDeflate(raw) {
     throw new Error('这个浏览器太老，不支持 CompressionStream，没法生成 PNG。请升级浏览器（Safari 需 16.4 以上）。');
   }
   const cs = new CompressionStream('deflate');
+  // 2026-12-09 收口自检抓到的坑：`await writer.write(raw)` 在**没有消费者**时
+  // 会卡在背压上——TransformStream 的可读端没人读，写端的 promise 就永远不 resolve。
+  // 48MB 的扫描线必死，小图侥幸能过（所以小尺寸用例抓不到）。
+  // → 先把读端接上（startReading 立即开始抽水），再写。
+  const reading = new Response(cs.readable).arrayBuffer();
   const writer = cs.writable.getWriter();
   try {
-    // 2026-12-09 砚审 P1-2：这两个 promise 不 await，inflate 失败时会各自
-    // reject 且没人接，浏览器控制台一条 Unhandled (in promise)，message 还是空的。
     await writer.write(raw);
     await writer.close();
   } catch (e) {
+    // 读端也要接住，否则会漏一个未处理的 rejection
+    try { await reading; } catch { /* already reported below */ }
     throw new Error(`PNG 压缩失败：${e && e.message ? e.message : '未知错误'}`);
   }
-  const buf = await new Response(cs.readable).arrayBuffer();
+  const buf = await reading;
   return new Uint8Array(buf);
 }
 
@@ -159,16 +164,19 @@ async function zlibInflate(bytes) {
     throw new Error('这个浏览器不支持 DecompressionStream，无法无损解码 PNG');
   }
   const ds = new DecompressionStream('deflate');
+  // 同上：先接读端再写，避免背压死锁。
+  const reading = new Response(ds.readable).arrayBuffer();
   const writer = ds.writable.getWriter();
   try {
-    // 同上：不 await 就会留下未处理的 rejection（实测能把 Node 进程直接干掉）。
+    // 不 await 就会留下未处理的 rejection（实测能把 Node 进程直接干掉）。
     await writer.write(bytes);
     await writer.close();
   } catch (e) {
+    try { await reading; } catch { /* already reported below */ }
     throw new Error('PNG 数据损坏，解压失败（文件可能不完整）');
   }
   try {
-    return new Uint8Array(await new Response(ds.readable).arrayBuffer());
+    return new Uint8Array(await reading);
   } catch (e) {
     throw new Error('PNG 数据损坏，解压失败（文件可能不完整）');
   }
