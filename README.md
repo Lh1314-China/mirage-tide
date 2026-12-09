@@ -1,6 +1,16 @@
-# 潮汐 · mirage
+<p align="center">
+  <img src="assets/icon-512.png" width="180" alt="潮汐 mirage" />
+</p>
 
-> 可逆图片混淆器。五档变换，离线运行，图片不出本机。
+<h1 align="center">潮汐 · mirage</h1>
+
+<p align="center">可逆图片混淆器。五档变换，离线运行，图片不出本机。</p>
+
+<p align="center">
+  <a href="https://www.npmjs.com/package/mirage-tide"><img src="https://img.shields.io/npm/v/mirage-tide" alt="npm version" /></a>
+  <a href="https://www.npmjs.com/package/mirage-tide"><img src="https://img.shields.io/npm/dm/mirage-tide" alt="npm downloads" /></a>
+  <img src="https://img.shields.io/badge/license-MIT-blue" alt="license" />
+</p>
 
 **mirage** 把一张图变成看不出内容的样子，再用同一把钥匙还原回来——**逐像素一致**。
 
