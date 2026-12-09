@@ -1,0 +1,21 @@
+# 依赖
+node_modules/
+
+# 日志
+*.log
+
+# 审计记录（内部文档，不公开）
+审计/
+
+# 本地样本（v1 死图，已清理；以后重新生成的也不提交）
+samples/
+
+# 系统
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# 编辑器
+.vscode/
+.idea/
+*.swp
