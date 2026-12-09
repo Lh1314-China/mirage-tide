@@ -1,0 +1,1874 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0a1020">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="潮汐 mirage">
+<meta name="description" content="可逆图片混淆器：五档变换，逐像素可还原，图片不出本机">
+<title>潮汐 mirage</title>
+<style>
+/* 潮汐 mirage — 浏览器版（手机优先） */
+
+:root {
+  --bg: #0a1020;
+  --bg2: #0f1730;
+  --card: rgba(22, 32, 58, 0.75);
+  --border: rgba(90, 130, 200, 0.2);
+  --border-hi: rgba(120, 190, 255, 0.5);
+  --text: #e8eefc;
+  --muted: #8494b4;
+  --accent: #6cb8ff;
+  --accent2: #3a7ee8;
+  --ok: #57d9a3;
+  --err: #ff7a7a;
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+
+html, body {
+  min-height: 100%;
+  background:
+    radial-gradient(900px 600px at 80% -10%, rgba(58,126,232,0.18), transparent 60%),
+    radial-gradient(700px 500px at -10% 110%, rgba(108,184,255,0.10), transparent 60%),
+    linear-gradient(180deg, var(--bg), var(--bg2));
+  color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  overscroll-behavior: none;
+}
+
+.app {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  padding-bottom: calc(8px + var(--safe-bottom));
+}
+
+[hidden] { display: none !important; }
+
+/* 顶栏 */
+.topbar {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: calc(14px + env(safe-area-inset-top, 0px)) 18px 14px;
+  border-bottom: 1px solid var(--border);
+  background: rgba(10, 16, 32, 0.6);
+  backdrop-filter: blur(14px);
+  position: sticky; top: 0; z-index: 10;
+}
+.brand { display: flex; align-items: center; gap: 11px; }
+.logo {
+  width: 36px; height: 36px; border-radius: 11px; flex-shrink: 0;
+  background: linear-gradient(135deg, #6cb8ff, #3a7ee8 60%, #2448a8);
+  box-shadow: 0 4px 14px rgba(58,126,232,0.4), inset 0 1px 0 rgba(255,255,255,0.3);
+  position: relative;
+}
+.logo::after {
+  content: ""; position: absolute; inset: 9px; border-radius: 6px;
+  background: repeating-linear-gradient(45deg, rgba(255,255,255,0.55) 0 2px, transparent 2px 5px);
+  opacity: 0.75;
+}
+h1 { font-size: 17px; font-weight: 700; }
+h1 span { color: var(--accent); }
+.brand p { font-size: 11px; color: var(--muted); margin-top: 1px; }
+.badge {
+  font-size: 11px; padding: 4px 10px; border-radius: 999px;
+  border: 1px solid var(--border); color: var(--muted);
+  background: rgba(255,255,255,0.03);
+  white-space: nowrap;
+}
+.badge.on { color: var(--ok); border-color: rgba(87,217,163,0.45); background: rgba(87,217,163,0.08); }
+
+.main { flex: 1; display: flex; flex-direction: column; gap: 14px; padding: 16px; }
+
+/* 选图 */
+.picker {
+  flex: 1; min-height: 46vh;
+  display: flex; align-items: center; justify-content: center;
+  border: 2px dashed var(--border); border-radius: 18px;
+  background: rgba(255,255,255,0.012);
+  transition: border-color 0.18s, background 0.18s;
+  padding: 24px;
+}
+.picker.drag { border-color: var(--accent); background: rgba(108,184,255,0.08); }
+.pick-inner { text-align: center; }
+.pick-icon { font-size: 40px; opacity: 0.45; margin-bottom: 12px; }
+.pick-title { font-size: 16px; font-weight: 600; margin-bottom: 5px; }
+.pick-sub { font-size: 12px; color: var(--muted); margin-bottom: 18px; line-height: 1.5; }
+.btn-pick {
+  display: inline-block; padding: 12px 30px; border-radius: 12px;
+  background: linear-gradient(135deg, #6cb8ff, #3a7ee8);
+  color: #06122a; font-size: 15px; font-weight: 700;
+  cursor: pointer; box-shadow: 0 4px 16px rgba(58,126,232,0.35);
+  transition: transform 0.12s;
+}
+.btn-pick:active { transform: scale(0.97); }
+
+/* 预览 */
+.preview {
+  display: flex; align-items: center; justify-content: center;
+  background: rgba(0,0,0,0.25); border: 1px solid var(--border);
+  border-radius: 16px; overflow: hidden;
+  max-height: 44vh; padding: 8px;
+}
+.preview img { max-width: 100%; max-height: calc(44vh - 16px); object-fit: contain; display: block; border-radius: 10px; }
+
+/* 进度 */
+.progress {
+  display: flex; flex-direction: column; align-items: center; gap: 12px;
+  padding: 26px; border-radius: 16px;
+  background: var(--card); border: 1px solid var(--border);
+}
+.spinner {
+  width: 34px; height: 34px; border-radius: 50%;
+  border: 3px solid rgba(108,184,255,0.2);
+  border-top-color: var(--accent);
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+#progressText { font-size: 13px; color: var(--muted); text-align: center; line-height: 1.6; }
+
+/* 控制面板 */
+.panel { display: flex; flex-direction: column; gap: 16px; }
+.field { display: flex; flex-direction: column; gap: 8px; }
+.field > label { font-size: 12px; color: var(--muted); }
+.field > label small { color: rgba(132,148,180,0.75); }
+
+.levels { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.level {
+  display: flex; flex-direction: column; align-items: center; gap: 2px;
+  padding: 9px 2px; border-radius: 10px; cursor: pointer;
+  border: 1px solid var(--border); background: rgba(255,255,255,0.02);
+  color: var(--text); font-size: 11px;
+  transition: all 0.14s;
+}
+.level b { font-size: 12px; color: var(--accent); }
+.level span { font-size: 9.5px; color: var(--muted); line-height: 1.2; text-align: center; }
+.level.active { border-color: var(--accent); background: rgba(108,184,255,0.14); box-shadow: 0 0 0 1px rgba(108,184,255,0.25); }
+.level.active span { color: rgba(200,220,245,0.9); }
+
+input[type="password"], input[type="text"] {
+  width: 100%; padding: 13px 14px; border-radius: 11px;
+  border: 1px solid var(--border); background: rgba(0,0,0,0.28);
+  color: var(--text); font-size: 16px; outline: none;
+  transition: border-color 0.15s;
+  -webkit-appearance: none;
+}
+input:focus { border-color: var(--accent); }
+
+.hint { font-size: 11px; color: var(--muted); line-height: 1.55; }
+
+.segmented { display: flex; border: 1px solid var(--border); border-radius: 11px; overflow: hidden; }
+.seg {
+  flex: 1; padding: 11px 0; cursor: pointer; font-size: 12.5px;
+  background: transparent; border: none; color: var(--muted);
+  transition: all 0.14s;
+}
+.seg.active { background: rgba(108,184,255,0.14); color: var(--accent); font-weight: 600; }
+
+.actions { display: flex; gap: 10px; margin-top: 4px; }
+.btn-primary, .btn-secondary {
+  flex: 1; padding: 15px 0; border-radius: 12px; cursor: pointer;
+  font-size: 15px; font-weight: 700; border: none;
+  transition: transform 0.12s, opacity 0.15s;
+}
+.btn-primary {
+  background: linear-gradient(135deg, #6cb8ff, #3a7ee8);
+  color: #06122a; box-shadow: 0 4px 16px rgba(58,126,232,0.35);
+}
+.btn-secondary {
+  background: rgba(255,255,255,0.07); color: var(--text);
+  border: 1px solid var(--border);
+}
+.btn-primary:active, .btn-secondary:active { transform: scale(0.975); }
+.btn-primary:disabled, .btn-secondary:disabled { opacity: 0.35; box-shadow: none; }
+
+/* 结果 */
+.result {
+  padding: 14px 16px; border-radius: 14px; font-size: 13px; line-height: 1.75;
+  border: 1px solid var(--border); background: rgba(255,255,255,0.025);
+}
+.result.ok { border-color: rgba(87,217,163,0.4); background: rgba(87,217,163,0.07); }
+.result.err { border-color: rgba(255,122,122,0.42); background: rgba(255,122,122,0.07); }
+.result .row { display: flex; justify-content: space-between; gap: 14px; }
+.result .row > span:first-child { color: var(--muted); flex-shrink: 0; }
+.result .row > span:last-child { text-align: right; word-break: break-all; }
+.btn-download {
+  display: block; width: 100%; margin-top: 12px; padding: 13px 0;
+  border-radius: 11px; border: none; cursor: pointer;
+  background: linear-gradient(135deg, #57d9a3, #2fb886);
+  color: #05160f; font-size: 14px; font-weight: 700;
+  text-align: center; text-decoration: none;
+}
+.btn-download:active { transform: scale(0.98); }
+
+/* 底栏 */
+.foot {
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  padding: 10px 16px calc(10px);
+  font-size: 11px; color: rgba(132,148,180,0.65);
+}
+.foot a { color: rgba(108,184,255,0.8); text-decoration: none; }
+
+/* 桌面端宽屏时限制宽度 */
+@media (min-width: 720px) {
+  .app { max-width: 560px; margin: 0 auto; }
+}
+
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo"></div>
+      <div>
+        <h1>潮汐 <span>mirage</span></h1>
+        <p>可逆图片混淆 · 图片不出本机</p>
+      </div>
+    </div>
+    <span class="badge" id="badge">未选图</span>
+  </header>
+
+  <main class="main">
+    <!-- 选图区 -->
+    <div class="picker" id="picker">
+      <div class="pick-inner">
+        <div class="pick-icon">🖼️</div>
+        <p class="pick-title">选择或拍一张图</p>
+        <p class="pick-sub">图片只在本机处理，不会上传</p>
+        <label class="btn-pick">
+          选图片
+          <input type="file" id="fileInput" accept="image/*" hidden>
+        </label>
+      </div>
+    </div>
+
+    <!-- 预览区 -->
+    <div class="preview" id="preview" hidden>
+      <img id="previewImg" alt="预览">
+    </div>
+
+    <!-- 进度 -->
+    <div class="progress" id="progress" hidden>
+      <div class="spinner"></div>
+      <p id="progressText">处理中…</p>
+    </div>
+
+    <!-- 控制区 -->
+    <section class="panel" id="panel" hidden>
+      <div class="field">
+        <label>混淆档位</label>
+        <div class="levels" id="levels">
+          <button class="level" data-level="L1"><b>L1</b><span>像素置换</span></button>
+          <button class="level" data-level="L2"><b>L2</b><span>Arnold</span></button>
+          <button class="level" data-level="L3"><b>L3</b><span>分块</span></button>
+          <button class="level" data-level="L4"><b>L4</b><span>分块+异或</span></button>
+          <button class="level active" data-level="L5"><b>L5</b><span>Arnold+异或</span></button>
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="password">密码 <small>（留空 = 谁拿到都能解）</small></label>
+        <input type="password" id="password" placeholder="密码，或留空" autocomplete="off">
+        <p class="hint" id="pwHint">设了密码，只有知道密码的人能解；留空，谁拿到这张图都能解</p>
+      </div>
+
+      <div class="field">
+        <label>密钥存放</label>
+        <div class="segmented" id="keyMode">
+          <button class="seg active" data-mode="embedded">嵌入图片</button>
+          <button class="seg" data-mode="file">独立 .key</button>
+        </div>
+        <p class="hint" id="keyHint">元数据写进 PNG，图自带全部信息</p>
+      </div>
+
+      <div class="actions">
+        <button class="btn-primary" id="btnObf">混淆</button>
+        <button class="btn-secondary" id="btnDeobf">还原</button>
+      </div>
+    </section>
+
+    <!-- 结果 -->
+    <section class="result" id="result" hidden></section>
+  </main>
+
+  <footer class="foot">
+    <a href="https://github.com/Lh1314-China/mirage-tide" target="_blank" rel="noopener">GitHub</a>
+    <span>·</span>
+    <span>离线可用</span>
+  </footer>
+</div>
+<script>
+(function(){
+'use strict';
+// ─────────── lib/core/prng.js ───────────
+const __prng = (() => {
+/**
+ * 确定性伪随机数发生器 —— xoshiro128**
+ *
+ * 为什么自己写而不用 Math.random？
+ *   Math.random 不可复现，混淆后无法还原。可逆变换必须用「同种子产生同一序列」的 PRNG。
+ *
+ * 为什么是 xoshiro128** 而不是 xorshift/Mersenne？
+ *   - 128 位状态，周期 2^128-1，质量足够
+ *   - 每步只做位运算和乘法，单次 ~1ns
+ *   - 实现 20 行，可审计，无依赖
+ *
+ * 种子从哪来：KMAC/PBKDF2 派生出的 16 字节，或直接给 32 位整数四元组。
+ */
+
+class Xoshiro128 {
+  constructor(seed) {
+    // seed: Uint8Array(16) 或 [u32,u32,u32,u32]
+    let s0, s1, s2, s3;
+    if (seed instanceof Uint8Array) {
+      if (seed.length < 16) throw new Error('xoshiro128 needs 16 bytes of seed');
+      const v = new DataView(seed.buffer, seed.byteOffset, seed.byteLength);
+      s0 = v.getUint32(0, true);
+      s1 = v.getUint32(4, true);
+      s2 = v.getUint32(8, true);
+      s3 = v.getUint32(12, true);
+    } else if (Array.isArray(seed) && seed.length === 4) {
+      [s0, s1, s2, s3] = seed;
+    } else {
+      throw new Error('xoshiro128 seed must be Uint8Array(16) or [u32,u32,u32,u32]');
+    }
+    // 全零状态会退化成永远输出 0，必须避免
+    if ((s0 | s1 | s2 | s3) === 0) s0 = 0x9e3779b9;
+    this.s = new Uint32Array([s0 >>> 0, s1 >>> 0, s2 >>> 0, s3 >>> 0]);
+  }
+
+  /** 下一个 32 位无符号整数 */
+  next32() {
+    const s = this.s;
+    const result = (Math.imul(rotl(Math.imul(s[1], 5), 7), 9)) >>> 0;
+    const t = s[1] << 9;
+    s[2] ^= s[0];
+    s[3] ^= s[1];
+    s[1] ^= s[2];
+    s[0] ^= s[3];
+    s[2] ^= t;
+    s[3] = rotl(s[3], 11);
+    return result;
+  }
+
+  /** 返回 [0, bound) 的整数，无偏（拒绝采样，避免取模偏差） */
+  nextBelow(bound) {
+    if (!Number.isInteger(bound) || bound <= 0) throw new Error('bound must be positive integer');
+    if (bound === 1) return 0;
+    // 拒绝采样：32 位均匀分布，丢弃超出最大完整倍数的部分
+    const limit = Math.floor(0x100000000 / bound) * bound;
+    let x;
+    do {
+      x = this.next32();
+    } while (x >= limit);
+    return x % bound;
+  }
+
+  /** Fisher-Yates 洗牌（原地） */
+  shuffle(arr) {
+    for (let i = arr.length - 1; i > 0; i--) {
+      const j = this.nextBelow(i + 1);
+      const t = arr[i];
+      arr[i] = arr[j];
+      arr[j] = t;
+    }
+    return arr;
+  }
+
+  /** 填满一个 Uint8Array（用于 XOR 掩码） */
+  fillBytes(buf) {
+    const n = buf.length;
+    let i = 0;
+    while (i + 4 <= n) {
+      const x = this.next32();
+      buf[i] = x & 0xff;
+      buf[i + 1] = (x >>> 8) & 0xff;
+      buf[i + 2] = (x >>> 16) & 0xff;
+      buf[i + 3] = (x >>> 24) & 0xff;
+      i += 4;
+    }
+    if (i < n) {
+      const x = this.next32();
+      for (let k = 0; i < n; i++, k += 8) buf[i] = (x >>> k) & 0xff;
+    }
+    return buf;
+  }
+}
+
+function rotl(x, k) {
+  return ((x << k) | (x >>> (32 - k))) >>> 0;
+}
+  return { rotl, Xoshiro128 };
+})();
+
+// ─────────── lib/core/transforms.js ───────────
+const __transforms = (() => {
+  const { Xoshiro128 } = __prng;
+/**
+ * 五档可逆变换 —— 每一步都必须能倒着走回去。
+ *
+ * 统一约定：
+ *   - 图像 = { width, height, data: Uint8Array(RGBA) }，长度 = w*h*4
+ *   - forward(img, level, makeRng) → 混淆后的图（尺寸可能被补边放大）
+ *   - inverse(img, level, makeRng, { origW, origH }) → 还原并裁回原尺寸
+ *   - rng 必须是「同种子同序列」的 Xoshiro128 实例，且正逆变换各用一份**独立实例**
+ *
+ * 为什么 forward 后尺寸会变？
+ *   Arnold 需要正方形；(块)置换需要块大小整数倍。
+ *   所以统一「补边 → 变换 → 记原尺寸」，逆向时裁回。
+ *   原尺寸必须存在元数据里，这是不可省略的。
+ *
+ * 档位：
+ *   L1 = A 像素置换
+ *   L2 = B Arnold（补成正方形）
+ *   L3 = C 分块打乱（补成块整数倍）
+ *   L4 = C → D
+ *   L5 = B → D
+ */
+
+const DEFAULT_BLOCK = 16;
+
+// ───────────────────────────── 补边 / 裁剪 ─────────────────────────────
+
+/** 补边到正方形，边长 N = max(w,h)。返回 {img, N, padded} */
+function padToSquare(img) {
+  const N = Math.max(img.width, img.height);
+  if (img.width === N && img.height === N) {
+    return { img: { width: N, height: N, data: img.data }, N, padded: false };
+  }
+  const out = new Uint8Array(N * N * 4);
+  for (let y = 0; y < img.height; y++) {
+    out.set(img.data.subarray(y * img.width * 4, (y + 1) * img.width * 4), y * N * 4);
+  }
+  return { img: { width: N, height: N, data: out }, N, padded: true };
+}
+
+/** 补边到 block 的整数倍。返回 {img, w, h, padded} */
+function padToBlock(img, bs) {
+  const w = Math.ceil(img.width / bs) * bs;
+  const h = Math.ceil(img.height / bs) * bs;
+  if (w === img.width && h === img.height) {
+    return { img: { width: w, height: h, data: img.data }, w, h, padded: false };
+  }
+  const out = new Uint8Array(w * h * 4);
+  for (let y = 0; y < img.height; y++) {
+    out.set(img.data.subarray(y * img.width * 4, (y + 1) * img.width * 4), y * w * 4);
+  }
+  return { img: { width: w, height: h, data: out }, w, h, padded: true };
+}
+
+/** 把 img 裁回 w×h（从左上角裁） */
+function cropTo(img, w, h) {
+  if (img.width === w && img.height === h) return img;
+  const out = new Uint8Array(w * h * 4);
+  for (let y = 0; y < h; y++) {
+    out.set(img.data.subarray(y * img.width * 4, y * img.width * 4 + w * 4), y * w * 4);
+  }
+  return { width: w, height: h, data: out };
+}
+
+// ───────────────────────────── A. 像素置换（尺寸不变） ─────────────────────────────
+
+function buildPermutation(n, rng) {
+  const perm = new Uint32Array(n);
+  for (let i = 0; i < n; i++) perm[i] = i;
+  rng.shuffle(perm);
+  return perm;
+}
+
+/** 是否能安全地用 Uint32Array 视图（4 字节对齐） */
+function canUse32(data) {
+  return data.byteOffset % 4 === 0 && data.byteLength % 4 === 0;
+}
+
+function permuteForward(img, rng) {
+  const n = img.width * img.height;
+  const src = img.data;
+  const out = new Uint8Array(src.length);
+  const perm = buildPermutation(n, rng);
+  if (canUse32(src)) {
+    // 整块搬 4 字节，比逐字节赋 4 次快得多
+    const s32 = new Uint32Array(src.buffer, src.byteOffset, n);
+    const o32 = new Uint32Array(out.buffer, out.byteOffset, n);
+    for (let i = 0; i < n; i++) o32[perm[i]] = s32[i];
+  } else {
+    for (let i = 0; i < n; i++) {
+      const p = perm[i] * 4;
+      const s = i * 4;
+      out[p] = src[s];
+      out[p + 1] = src[s + 1];
+      out[p + 2] = src[s + 2];
+      out[p + 3] = src[s + 3];
+    }
+  }
+  return { width: img.width, height: img.height, data: out };
+}
+
+function permuteInverse(img, rng) {
+  const n = img.width * img.height;
+  const src = img.data;
+  const out = new Uint8Array(src.length);
+  const perm = buildPermutation(n, rng);
+  if (canUse32(src)) {
+    const s32 = new Uint32Array(src.buffer, src.byteOffset, n);
+    const o32 = new Uint32Array(out.buffer, out.byteOffset, n);
+    for (let i = 0; i < n; i++) o32[i] = s32[perm[i]];
+  } else {
+    for (let i = 0; i < n; i++) {
+      const p = perm[i] * 4;
+      const d = i * 4;
+      out[d] = src[p];
+      out[d + 1] = src[p + 1];
+      out[d + 2] = src[p + 2];
+      out[d + 3] = src[p + 3];
+    }
+  }
+  return { width: img.width, height: img.height, data: out };
+}
+
+// ───────────────────────────── B. Arnold（补成正方形） ─────────────────────────────
+
+/**
+ * 2×2 矩阵模 N 乘法（Arnold 变换的核心）
+ */
+function matMul2(A, B, N) {
+  const a0 = A[0], a1 = A[1], a2 = A[2], a3 = A[3];
+  const b0 = B[0], b1 = B[1], b2 = B[2], b3 = B[3];
+  return [
+    (a0 * b0 + a1 * b2) % N,
+    (a0 * b1 + a1 * b3) % N,
+    (a2 * b0 + a3 * b2) % N,
+    (a2 * b1 + a3 * b3) % N,
+  ];
+}
+
+/**
+ * 矩阵快速幂：A^k mod N
+ *
+ * 为什么要这个？
+ *   原来迭代 24 次 = 扫 24 遍全图。而 Arnold 变换本质是同一个 2×2 矩阵反复相乘，
+ *   所以 A^24 可以用快速幂算出来（约 5 次矩阵乘法），然后**只扫一遍图**。
+ *   结果完全等价，耗时从 24 遍降到 1 遍。
+ */
+function matPow2(A, k, N) {
+  let result = [1, 0, 0, 1];
+  let base = A.slice();
+  while (k > 0) {
+    if (k & 1) result = matMul2(result, base, N);
+    base = matMul2(base, base, N);
+    k >>= 1;
+  }
+  return result;
+}
+
+const ARNOLD_FWD = [1, 1, 1, 2]; // [[1,1],[1,2]]
+const ARNOLD_INV = [2, -1, -1, 1]; // [[2,-1],[-1,1]]
+
+/** 用给定矩阵 M 做一次整图映射：dst[ny,nx] = src[y,x] */
+function arnoldApply(src, N, M) {
+  const out = new Uint8Array(src.length);
+  const a = M[0], b = M[1], c = M[2], d = M[3];
+  if (canUse32(src)) {
+    const s32 = new Uint32Array(src.buffer, src.byteOffset, N * N);
+    const o32 = new Uint32Array(out.buffer, out.byteOffset, N * N);
+    for (let y = 0; y < N; y++) {
+      const yBase = y * N;
+      for (let x = 0; x < N; x++) {
+        let nx = a * x + b * y;
+        nx %= N;
+        if (nx < 0) nx += N;
+        let ny = c * x + d * y;
+        ny %= N;
+        if (ny < 0) ny += N;
+        o32[ny * N + nx] = s32[yBase + x];
+      }
+    }
+    return out;
+  }
+  for (let y = 0; y < N; y++) {
+    for (let x = 0; x < N; x++) {
+      let nx = a * x + b * y; nx %= N; if (nx < 0) nx += N;
+      let ny = c * x + d * y; ny %= N; if (ny < 0) ny += N;
+      const s = (y * N + x) * 4;
+      const dd = (ny * N + nx) * 4;
+      out[dd] = src[s];
+      out[dd + 1] = src[s + 1];
+      out[dd + 2] = src[s + 2];
+      out[dd + 3] = src[s + 3];
+    }
+  }
+  return out;
+}
+
+function arnoldForwardOnce(src, N, iterations) {
+  const M = matPow2(ARNOLD_FWD, iterations, N);
+  return arnoldApply(src, N, M);
+}
+
+function arnoldInverseOnce(src, N, iterations) {
+  // 逆矩阵的 k 次幂 = (A^-1)^k
+  const M = matPow2(ARNOLD_INV, iterations, N);
+  return arnoldApply(src, N, M);
+}
+
+function arnoldForward(img, rng) {
+  const { img: p, N } = padToSquare(img);
+  const iterations = 8 + rng.nextBelow(17); // 8~24
+  // 矩阵快速幂：24 次迭代压成 1 次遍历
+  const cur = arnoldForwardOnce(p.data, N, iterations);
+  return { width: N, height: N, data: cur };
+}
+
+function arnoldInverse(img, rng, origW, origH) {
+  const N = img.width; // 混淆图是正方形
+  if (img.height !== N) throw new Error('L2 inverse expects square input');
+  const iterations = 8 + rng.nextBelow(17);
+  const cur = arnoldInverseOnce(img.data, N, iterations);
+  return cropTo({ width: N, height: N, data: cur }, origW, origH);
+}
+
+// ───────────────────────────── C. 分块打乱（补成块整数倍） ─────────────────────────────
+
+function blockGrid(img, bs) {
+  const bw = Math.ceil(img.width / bs);
+  const bh = Math.ceil(img.height / bs);
+  return { bw, bh, total: bw * bh };
+}
+
+/** 生成块置换表：order[dst] = src */
+function buildBlockOrder(total, rng) {
+  const order = new Uint32Array(total);
+  for (let i = 0; i < total; i++) order[i] = i;
+  rng.shuffle(order);
+  return order;
+}
+
+function blockScrambleForward(img, rng, blockSize = DEFAULT_BLOCK) {
+  const { img: p } = padToBlock(img, blockSize);
+  const w = p.width, h = p.height;
+  const { bw, total } = blockGrid(p, blockSize);
+  const order = buildBlockOrder(total, rng);
+  const src = p.data;
+  const out = new Uint8Array(src.length);
+  // 所有块现在都是 blockSize × blockSize（因为补过边）
+  for (let dst = 0; dst < total; dst++) {
+    const sb = order[dst];
+    const sx = (sb % bw) * blockSize;
+    const sy = Math.floor(sb / bw) * blockSize;
+    const dx = (dst % bw) * blockSize;
+    const dy = Math.floor(dst / bw) * blockSize;
+    for (let row = 0; row < blockSize; row++) {
+      const so = ((sy + row) * w + sx) * 4;
+      const dof = ((dy + row) * w + dx) * 4;
+      out.set(src.subarray(so, so + blockSize * 4), dof);
+    }
+  }
+  return { width: w, height: h, data: out };
+}
+
+function blockScrambleInverse(img, rng, origW, origH, blockSize = DEFAULT_BLOCK) {
+  const w = img.width, h = img.height;
+  const { bw, total } = blockGrid(img, blockSize);
+  const order = buildBlockOrder(total, rng);
+  const src = img.data;
+  const out = new Uint8Array(src.length);
+  // 正向：out[dst] = in[order[dst]]
+  // 逆向：out[order[dst]] = in[dst]
+  for (let dst = 0; dst < total; dst++) {
+    const sb = order[dst];
+    const dx = (sb % bw) * blockSize;
+    const dy = Math.floor(sb / bw) * blockSize;
+    const sx = (dst % bw) * blockSize;
+    const sy = Math.floor(dst / bw) * blockSize;
+    for (let row = 0; row < blockSize; row++) {
+      const so = ((sy + row) * w + sx) * 4;
+      const dof = ((dy + row) * w + dx) * 4;
+      out.set(src.subarray(so, so + blockSize * 4), dof);
+    }
+  }
+  return cropTo({ width: w, height: h, data: out }, origW, origH);
+}
+
+// ───────────────────────────── D. 混沌异或（尺寸不变） ─────────────────────────────
+
+function chaosXor(img, rng) {
+  const n = img.data.length;
+  const out = new Uint8Array(n);
+  const mask = rng.fillBytes(new Uint8Array(n));
+  const src = img.data;
+  for (let i = 0; i < n; i++) out[i] = src[i] ^ mask[i];
+  return { width: img.width, height: img.height, data: out };
+}
+
+// ───────────────────────────── 档位编排 ─────────────────────────────
+
+const LEVELS = ['L1', 'L2', 'L3', 'L4', 'L5'];
+
+/**
+ * 正向变换。
+ * @param img {width,height,data}
+ * @param level 'L1'..'L5'
+ * @param makeRng (tag)=>Xoshiro128
+ * @returns 混淆后的图（尺寸可能变大）
+ */
+function forward(img, level, makeRng, opts = {}) {
+  const bs = opts.blockSize || DEFAULT_BLOCK;
+  switch (level) {
+    case 'L1':
+      return permuteForward(img, makeRng('A'));
+    case 'L2':
+      return arnoldForward(img, makeRng('B'));
+    case 'L3':
+      return blockScrambleForward(img, makeRng('C'), bs);
+    case 'L4': {
+      const c = blockScrambleForward(img, makeRng('C'), bs);
+      return chaosXor(c, makeRng('D'));
+    }
+    case 'L5': {
+      const b = arnoldForward(img, makeRng('B'));
+      return chaosXor(b, makeRng('D'));
+    }
+    default:
+      throw new Error(`unknown level: ${level}`);
+  }
+}
+
+/**
+ * 逆向变换。
+ * @param img 混淆后的图
+ * @param level 'L1'..'L5'
+ * @param makeRng (tag)=>Xoshiro128
+ * @param opts { origW, origH } 原尺寸（L2/L3/L4/L5 必需；L1 忽略）
+ */
+function inverse(img, level, makeRng, opts = {}) {
+  const { origW, origH } = opts;
+  const bs = opts.blockSize || DEFAULT_BLOCK;
+  switch (level) {
+    case 'L1':
+      return permuteInverse(img, makeRng('A'));
+    case 'L2':
+      if (!origW || !origH) throw new Error('L2 inverse requires origW/origH');
+      return arnoldInverse(img, makeRng('B'), origW, origH);
+    case 'L3':
+      if (!origW || !origH) throw new Error('L3 inverse requires origW/origH');
+      return blockScrambleInverse(img, makeRng('C'), origW, origH, bs);
+    case 'L4': {
+      if (!origW || !origH) throw new Error('L4 inverse requires origW/origH');
+      const d = chaosXor(img, makeRng('D'));
+      return blockScrambleInverse(d, makeRng('C'), origW, origH, bs);
+    }
+    case 'L5': {
+      if (!origW || !origH) throw new Error('L5 inverse requires origW/origH');
+      const d = chaosXor(img, makeRng('D'));
+      return arnoldInverse(d, makeRng('B'), origW, origH);
+    }
+    default:
+      throw new Error(`unknown level: ${level}`);
+  }
+}
+  return { padToSquare, padToBlock, cropTo, buildPermutation, canUse32, permuteForward, permuteInverse, matMul2, matPow2, arnoldApply, arnoldForwardOnce, arnoldInverseOnce, arnoldForward, arnoldInverse, blockGrid, buildBlockOrder, blockScrambleForward, blockScrambleInverse, chaosXor, forward, inverse, DEFAULT_BLOCK, ARNOLD_FWD, ARNOLD_INV, LEVELS };
+})();
+
+// ─────────── lib/crypto.js ───────────
+const __crypto = (() => {
+/**
+ * 浏览器版加密层 —— 用 WebCrypto 替代 Node 的 node:crypto。
+ *
+ * 和 src/crypto-util.js 的对应关系：
+ *   pbkdf2Sync  → pbkdf2（异步，WebCrypto 只有异步版）
+ *   hmacSha256  → hmacSha256（异步）
+ *   sha256      → sha256（异步）
+ *   randomBytes → randomBytes（同步，getRandomValues 是同步的）
+ *
+ * 所有函数都返回 Uint8Array，和 Node 版保持同样的调用习惯（除了要 await）。
+ */
+
+const subtle = globalThis.crypto.subtle;
+const enc = new TextEncoder();
+
+function toU8(x) {
+  if (typeof x === 'string') return enc.encode(x);
+  return x instanceof Uint8Array ? x : new Uint8Array(x);
+}
+
+/**
+ * PBKDF2-SHA256。
+ * WebCrypto 的 deriveBits 一次搞定，不需要自己循环。
+ */
+async function pbkdf2(password, salt, iterations, keylen) {
+  const baseKey = await subtle.importKey(
+    'raw',
+    toU8(password),
+    { name: 'PBKDF2' },
+    false,
+    ['deriveBits']
+  );
+  const bits = await subtle.deriveBits(
+    { name: 'PBKDF2', salt: toU8(salt), iterations, hash: 'SHA-256' },
+    baseKey,
+    keylen * 8
+  );
+  return new Uint8Array(bits);
+}
+
+async function hmacSha256(key, data) {
+  const k = await subtle.importKey(
+    'raw',
+    toU8(key),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign']
+  );
+  const sig = await subtle.sign('HMAC', k, toU8(data));
+  return new Uint8Array(sig);
+}
+
+async function sha256(data) {
+  return new Uint8Array(await subtle.digest('SHA-256', toU8(data)));
+}
+
+function randomBytes(n) {
+  const out = new Uint8Array(n);
+  globalThis.crypto.getRandomValues(out);
+  return out;
+}
+
+function toHex(bytes) {
+  let s = '';
+  for (const b of bytes) s += b.toString(16).padStart(2, '0');
+  return s;
+}
+
+function fromHex(hex) {
+  if (typeof hex !== 'string' || hex.length % 2 !== 0) throw new Error('非法 hex');
+  const out = new Uint8Array(hex.length / 2);
+  for (let i = 0; i < out.length; i++) {
+    const v = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+    if (Number.isNaN(v)) throw new Error('非法 hex');
+    out[i] = v;
+  }
+  return out;
+}
+  return { toU8, pbkdf2, hmacSha256, sha256, randomBytes, toHex, fromHex, subtle, enc };
+})();
+
+// ─────────── lib/kdf.js ───────────
+const __kdf = (() => {
+  const { pbkdf2, hmacSha256, randomBytes, toHex, fromHex } = __crypto;
+/**
+ * 浏览器版密钥派生 —— 逻辑和 src/kdf.js 完全相同，只是变成异步。
+ *
+ * 常量必须和桌面版一字不差，否则两边派生的种子不同、图就不能互解。
+ */
+
+
+const PBKDF2_ITERATIONS = 200_000;
+const SALT_BYTES = 16;
+const SEED_BYTES = 32;
+const CHECK_BYTES = 8;
+const CHECK_LABEL = 'mirage-tide/check/v1';
+
+async function deriveSeed(password, salt) {
+  if (typeof password !== 'string' || password.length === 0) {
+    throw new Error('密码不能为空');
+  }
+  if (!(salt instanceof Uint8Array) || salt.length !== SALT_BYTES) {
+    throw new Error(`salt 必须是 ${SALT_BYTES} 字节`);
+  }
+  const seed = await pbkdf2(password, salt, PBKDF2_ITERATIONS, SEED_BYTES);
+  const check = (await hmacSha256(seed, CHECK_LABEL)).subarray(0, CHECK_BYTES);
+  return { seed, check };
+}
+
+function newSalt() {
+  return randomBytes(SALT_BYTES);
+}
+
+function newRandomSeed() {
+  return randomBytes(SEED_BYTES);
+}
+  return { deriveSeed, newSalt, newRandomSeed, PBKDF2_ITERATIONS, SALT_BYTES, SEED_BYTES, CHECK_BYTES, CHECK_LABEL };
+})();
+
+// ─────────── lib/meta.js ───────────
+const __meta = (() => {
+  const { hmacSha256, toHex } = __crypto;
+/**
+ * 浏览器版元数据 —— 逻辑和 src/meta.js 完全一致。
+ * 唯一的区别：computeSizeCheck 变成异步（WebCrypto 的 HMAC 是异步的）。
+ */
+
+
+const META_KEYWORD = 'mirage-tide';
+const META_VERSION = 2;
+
+/**
+ * 尺寸校验值。
+ * 和桌面版用同一个 HMAC 域串，两边算出来的必须一样。
+ */
+async function computeSizeCheck(seed, level, origW, origH, blockSize) {
+  const mac = await hmacSha256(seed, `mirage-tide/size/v2|${level}|${origW}x${origH}|${blockSize}`);
+  return toHex(mac.subarray(0, 8));
+}
+
+function buildMeta({
+  level,
+  origW,
+  origH,
+  salt,
+  check,
+  seedMode,
+  seed,
+  iterations,
+  blockSize = 16,
+  sizeCheck,
+}) {
+  const meta = {
+    v: META_VERSION,
+    app: 'mirage-tide',
+    level,
+    origW,
+    origH,
+    blockSize,
+    sizeCheck,
+    createdAt: new Date().toISOString(),
+    kdf: seedMode === 'password' ? 'pbkdf2-sha256' : 'random',
+    iterations: seedMode === 'password' ? iterations : undefined,
+    salt: seedMode === 'password' ? toHex(salt) : undefined,
+    check: seedMode === 'password' ? toHex(check) : undefined,
+    seedMode,
+    seed: seedMode === 'random' ? toHex(seed) : undefined,
+  };
+  for (const k of Object.keys(meta)) if (meta[k] === undefined) delete meta[k];
+  return meta;
+}
+
+function parseMeta(raw) {
+  let obj;
+  if (typeof raw === 'string') {
+    try {
+      obj = JSON.parse(raw);
+    } catch {
+      throw new Error('元数据不是合法 JSON');
+    }
+  } else {
+    obj = raw;
+  }
+  if (!obj || typeof obj !== 'object') throw new Error('元数据为空');
+  if (obj.app !== 'mirage-tide') throw new Error(`不是 mirage-tide 的元数据（app=${obj.app}）`);
+  if (obj.v !== META_VERSION) throw new Error(`元数据版本不支持：${obj.v}（当前 ${META_VERSION}）`);
+  if (!['L1', 'L2', 'L3', 'L4', 'L5'].includes(obj.level)) throw new Error(`非法档位：${obj.level}`);
+  if (!Number.isInteger(obj.origW) || !Number.isInteger(obj.origH) || obj.origW <= 0 || obj.origH <= 0) {
+    throw new Error('元数据缺少合法的 origW/origH');
+  }
+  if (!['password', 'random'].includes(obj.seedMode)) throw new Error(`非法 seedMode：${obj.seedMode}`);
+  if (typeof obj.sizeCheck !== 'string' || obj.sizeCheck.length === 0) {
+    throw new Error(
+      '元数据不完整：v2 必须带 sizeCheck。' +
+      '这通常意味着文件被改过（比如有人手动删了字段）。'
+    );
+  }
+  return obj;
+}
+  return { computeSizeCheck, buildMeta, parseMeta, META_KEYWORD, META_VERSION };
+})();
+
+// ─────────── lib/png.js ───────────
+const __png = (() => {
+/**
+ * 浏览器版 PNG 读写。
+ *
+ * 为什么不能直接用 canvas：
+ *   canvas.toBlob('image/png') 只能输出**标准 PNG**，不允许塞自定义 chunk。
+ *   而 mirage 的「一张图带走全部信息」全靠 iTXt 里的元数据。
+ *   → 所以解码用原生（createImageBitmap 快），编码必须自己拼。
+ *
+ * 为什么 IDAT 用 CompressionStream：
+ *   PNG 的 IDAT 是 zlib 格式，浏览器原生 CompressionStream('deflate') 产出的
+ *   正好是 zlib 流（带 0x78 头）——和 Node 的 zlib.deflateSync 完全兼容。
+ */
+
+// ─────────────────────── CRC32 ───────────────────────
+
+const CRC_TABLE = (() => {
+  const t = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    t[n] = c >>> 0;
+  }
+  return t;
+})();
+
+function crc32(buf, start, len) {
+  let c = 0xffffffff;
+  for (let i = 0; i < len; i++) c = CRC_TABLE[(c ^ buf[start + i]) & 0xff] ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+}
+
+function makeChunk(type, data) {
+  const out = new Uint8Array(12 + data.length);
+  const dv = new DataView(out.buffer);
+  dv.setUint32(0, data.length);
+  for (let i = 0; i < 4; i++) out[4 + i] = type.charCodeAt(i);
+  out.set(data, 8);
+  dv.setUint32(8 + data.length, crc32(out, 4, 4 + data.length));
+  return out;
+}
+
+// ─────────────────────── iTXt 构造/解析 ───────────────────────
+
+const textEnc = new TextEncoder();
+const textDec = new TextDecoder();
+
+/** 构造 iTXt 的 data 部分（不压缩，compFlag=0） */
+function makeItxtData(keyword, value) {
+  const kw = textEnc.encode(keyword);
+  const val = textEnc.encode(value);
+  // 结构：keyword \0 compFlag compMethod langTag \0 transKeyword \0 text
+  const parts = [
+    kw,
+    new Uint8Array([0]),      // keyword 结束符
+    new Uint8Array([0]),      // compFlag = 0（不压缩）
+    new Uint8Array([0]),      // compMethod = 0
+    new Uint8Array([0]),      // langTag 空 + 结束符
+    new Uint8Array([0]),      // transKeyword 空 + 结束符
+    val,
+  ];
+  const total = parts.reduce((s, p) => s + p.length, 0);
+  const out = new Uint8Array(total);
+  let o = 0;
+  for (const p of parts) { out.set(p, o); o += p.length; }
+  return out;
+}
+
+/**
+ * 从 PNG 字节里扫出所有 iTXt / tEXt 的 keyword → value。
+ * 只做最小解析，够用即可。
+ */
+function readTextChunks(bytes) {
+  const result = {};
+  // PNG 签名 8 字节
+  if (bytes.length < 8) return result;
+  let off = 8;
+  const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  while (off + 8 <= bytes.length) {
+    const len = dv.getUint32(off);
+    if (len > bytes.length - off - 12) break;  // 损坏或越界
+    const type = String.fromCharCode(bytes[off + 4], bytes[off + 5], bytes[off + 6], bytes[off + 7]);
+    const dataStart = off + 8;
+    if (type === 'iTXt') {
+      // keyword \0 ...
+      let kwEnd = dataStart;
+      while (kwEnd < dataStart + len && bytes[kwEnd] !== 0) kwEnd++;
+      const keyword = textDec.decode(bytes.subarray(dataStart, kwEnd));
+      // compFlag 在 kwEnd+1
+      let p = kwEnd + 1;
+      const compFlag = bytes[p];
+      p += 2; // compFlag + compMethod
+      // langTag \0
+      while (p < dataStart + len && bytes[p] !== 0) p++;
+      p++;
+      // transKeyword \0
+      while (p < dataStart + len && bytes[p] !== 0) p++;
+      p++;
+      if (compFlag === 0) {
+        result[keyword] = textDec.decode(bytes.subarray(p, dataStart + len));
+      }
+    } else if (type === 'tEXt') {
+      let kwEnd = dataStart;
+      while (kwEnd < dataStart + len && bytes[kwEnd] !== 0) kwEnd++;
+      const keyword = textDec.decode(bytes.subarray(dataStart, kwEnd));
+      result[keyword] = textDec.decode(bytes.subarray(kwEnd + 1, dataStart + len));
+    } else if (type === 'IEND') {
+      break;
+    }
+    off = dataStart + len + 4; // 跳过 CRC
+  }
+  return result;
+}
+
+// ─────────────────────── 压缩（zlib） ───────────────────────
+
+/**
+ * 用浏览器原生 CompressionStream('deflate') 压成 zlib 流。
+ * 不支持时退回无压缩（stored 块）。
+ */
+async function zlibDeflate(raw) {
+  if (typeof CompressionStream !== 'undefined') {
+    const cs = new CompressionStream('deflate');
+    const writer = cs.writable.getWriter();
+    writer.write(raw);
+    writer.close();
+    const buf = await new Response(cs.readable).arrayBuffer();
+    return new Uint8Array(buf);
+  }
+  return raw; // 理论上升级浏览器才有，老浏览器给了也别崩
+}
+
+// ─────────────────────── 解码 ───────────────────────
+
+/**
+ * 自己解 PNG —— 为什么不用 canvas：
+ *   canvas 内部是预乘 alpha，getImageData 反预乘时会四舍五入。
+ *   mirage 的 chaosXor 会把 alpha 也 XOR 成随机值（半透明像素遍地），
+ *   经 canvas 往返 57 会变 56，逐像素一致性就没了。
+ *   premultiplyAlpha:'none' 也救不了，合成管线照样过。
+ *   → 只有自己 inflate + unfilter，才能保证像素一个bit都不差。
+ */
+async function zlibInflate(bytes) {
+  if (typeof DecompressionStream === 'undefined') {
+    throw new Error('这个浏览器不支持 DecompressionStream，无法无损解码 PNG');
+  }
+  const ds = new DecompressionStream('deflate');
+  const writer = ds.writable.getWriter();
+  writer.write(bytes);
+  writer.close();
+  return new Uint8Array(await new Response(ds.readable).arrayBuffer());
+}
+
+function paethPredictor(a, b, c) {
+  const p = a + b - c;
+  const pa = Math.abs(p - a);
+  const pb = Math.abs(p - b);
+  const pc = Math.abs(p - c);
+  if (pa <= pb && pa <= pc) return a;
+  if (pb <= pc) return b;
+  return c;
+}
+
+/**
+ * 解 PNG 成 RGBA。
+ * 只支持 8-bit、非隔行、colorType 0/2/4/6（灰度/RGB/灰度+alpha/RGBA）——
+ * 覆盖实际会遇到的绝大多数图。16-bit 会明确报错（和桌面版一致）。
+ */
+async function decodePng(bytes) {
+  if (bytes.length < 8) throw new Error('不是 PNG（太短）');
+  const sig = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+  for (let i = 0; i < 8; i++) if (bytes[i] !== sig[i]) throw new Error('不是 PNG（签名不对）');
+
+  const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  let off = 8;
+  let ihdr = null;
+  const idatParts = [];
+
+  while (off + 8 <= bytes.length) {
+    const len = dv.getUint32(off);
+    const type = String.fromCharCode(bytes[off + 4], bytes[off + 5], bytes[off + 6], bytes[off + 7]);
+    const dataStart = off + 8;
+    if (type === 'IHDR') {
+      ihdr = {
+        width: dv.getUint32(dataStart),
+        height: dv.getUint32(dataStart + 4),
+        bitDepth: bytes[dataStart + 8],
+        colorType: bytes[dataStart + 9],
+        compression: bytes[dataStart + 10],
+        filter: bytes[dataStart + 11],
+        interlace: bytes[dataStart + 12],
+      };
+    } else if (type === 'IDAT') {
+      idatParts.push(bytes.subarray(dataStart, dataStart + len));
+    } else if (type === 'IEND') {
+      break;
+    }
+    off = dataStart + len + 4;
+  }
+
+  if (!ihdr) throw new Error('PNG 缺少 IHDR');
+  if (ihdr.bitDepth !== 8) {
+    throw new Error(`不支持 ${ihdr.bitDepth}-bit PNG（只支持 8-bit）`);
+  }
+  if (ihdr.interlace !== 0) throw new Error('不支持隔行扫描 PNG');
+  if (![0, 2, 4, 6].includes(ihdr.colorType)) {
+    throw new Error(`不支持的 PNG 颜色类型：${ihdr.colorType}（调色板图请先转换）`);
+  }
+  if (idatParts.length === 0) throw new Error('PNG 缺少 IDAT');
+
+  // 合并 IDAT
+  let idatLen = 0;
+  for (const p of idatParts) idatLen += p.length;
+  const idat = new Uint8Array(idatLen);
+  let io = 0;
+  for (const p of idatParts) { idat.set(p, io); io += p.length; }
+
+  const raw = await zlibInflate(idat);
+
+  const { width, height, colorType } = ihdr;
+  const channels = colorType === 0 ? 1 : colorType === 2 ? 3 : colorType === 4 ? 2 : 4;
+  const stride = width * channels;
+  const expected = height * (1 + stride);
+  if (raw.length < expected) {
+    throw new Error(`PNG 数据不完整：期望 ${expected} 字节，实际 ${raw.length}`);
+  }
+
+  // 反滤波
+  const out = new Uint8Array(height * stride);
+  let prevRow = new Uint8Array(stride);
+  for (let y = 0; y < height; y++) {
+    const filterType = raw[y * (1 + stride)];
+    const srcOff = y * (1 + stride) + 1;
+    const row = out.subarray(y * stride, (y + 1) * stride);
+    const cur = raw.subarray(srcOff, srcOff + stride);
+
+    switch (filterType) {
+      case 0: // None
+        row.set(cur);
+        break;
+      case 1: // Sub
+        for (let i = 0; i < stride; i++) {
+          const a = i >= channels ? row[i - channels] : 0;
+          row[i] = (cur[i] + a) & 0xff;
+        }
+        break;
+      case 2: // Up
+        for (let i = 0; i < stride; i++) row[i] = (cur[i] + prevRow[i]) & 0xff;
+        break;
+      case 3: // Average
+        for (let i = 0; i < stride; i++) {
+          const a = i >= channels ? row[i - channels] : 0;
+          const b = prevRow[i];
+          row[i] = (cur[i] + ((a + b) >> 1)) & 0xff;
+        }
+        break;
+      case 4: // Paeth
+        for (let i = 0; i < stride; i++) {
+          const a = i >= channels ? row[i - channels] : 0;
+          const b = prevRow[i];
+          const c = i >= channels ? prevRow[i - channels] : 0;
+          row[i] = (cur[i] + paethPredictor(a, b, c)) & 0xff;
+        }
+        break;
+      default:
+        throw new Error(`未知的 PNG 滤波类型：${filterType}`);
+    }
+    prevRow = row;
+  }
+
+  // 统一转成 RGBA
+  if (colorType === 6) {
+    return { width, height, data: new Uint8Array(out) };
+  }
+  const rgba = new Uint8Array(width * height * 4);
+  for (let i = 0, j = 0; i < width * height; i++, j += channels) {
+    const o = i * 4;
+    if (colorType === 0) { // 灰度
+      const g = out[j];
+      rgba[o] = g; rgba[o + 1] = g; rgba[o + 2] = g; rgba[o + 3] = 255;
+    } else if (colorType === 2) { // RGB
+      rgba[o] = out[j]; rgba[o + 1] = out[j + 1]; rgba[o + 2] = out[j + 2]; rgba[o + 3] = 255;
+    } else if (colorType === 4) { // 灰度 + alpha
+      const g = out[j];
+      rgba[o] = g; rgba[o + 1] = g; rgba[o + 2] = g; rgba[o + 3] = out[j + 1];
+    }
+  }
+  return { width, height, data: rgba };
+}
+
+/** 判断字节流是不是 PNG */
+function isPng(bytes) {
+  if (bytes.length < 8) return false;
+  const sig = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+  for (let i = 0; i < 8; i++) if (bytes[i] !== sig[i]) return false;
+  return true;
+}
+
+/**
+ * 解码任意图片：
+ *   PNG → 自己解（无损）
+ *   其他（JPEG/WebP）→ canvas 解（源本来就有损，不影响承诺）
+ */
+async function decodeAnyImage(blob) {
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  if (isPng(bytes)) {
+    return decodePng(bytes);
+  }
+  // 非 PNG 走 canvas：JPEG 本身有损，这里的舍入无所谓
+  const bitmap = await createImageBitmap(blob, {
+    premultiplyAlpha: 'none',
+    colorSpaceConversion: 'none',
+  });
+  const width = bitmap.width;
+  const height = bitmap.height;
+  if (width * height > 60_000_000) {
+    bitmap.close?.();
+    throw new Error(`图太大：${width}×${height}，手机端最多约 6000 万像素`);
+  }
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  ctx.drawImage(bitmap, 0, 0);
+  bitmap.close?.();
+  const imgData = ctx.getImageData(0, 0, width, height);
+  return { width, height, data: new Uint8Array(imgData.data.buffer) };
+}
+
+/**
+ * 解码任意图片（旧名字，内部转调新实现）。
+ */
+async function decodeImage(blob) {
+  return decodeAnyImage(blob);
+}
+
+/** 读 PNG 里的 mirage 元数据（纯扫描，不依赖解码） */
+async function readMetaText(bytes) {
+  return readTextChunks(bytes);
+}
+
+// ─────────────────────── 编码 ───────────────────────
+
+/** 把 RGBA 像素编码成 PNG（可选写入自定义文本 chunk） */
+async function encodePng(width, height, rgba, textMap = null) {
+  // IHDR
+  const ihdr = new Uint8Array(13);
+  const dv = new DataView(ihdr.buffer);
+  dv.setUint32(0, width);
+  dv.setUint32(4, height);
+  ihdr[8] = 8;   // bit depth
+  ihdr[9] = 6;   // color type: RGBA
+  ihdr[10] = 0;  // compression
+  ihdr[11] = 0;  // filter
+  ihdr[12] = 0;  // interlace
+
+  // 原始扫描线（每行前面加一个 filter 字节 0）
+  const stride = width * 4;
+  const raw = new Uint8Array(height * (1 + stride));
+  for (let y = 0; y < height; y++) {
+    const srcOff = y * stride;
+    const dstOff = y * (1 + stride);
+    raw[dstOff] = 0;
+    raw.set(rgba.subarray(srcOff, srcOff + stride), dstOff + 1);
+  }
+
+  const idat = await zlibDeflate(raw);
+
+  const chunks = [
+    new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    makeChunk('IHDR', ihdr),
+    makeChunk('IDAT', idat),
+  ];
+  // iTXt 放在 IDAT **之后**（和桌面版的 injectTextChunk 一致）。
+  // pngjs 对「iTXt 在 IDAT 前」的 PNG 会崩（Cannot read properties of undefined），
+  // 虽然 PNG 规范两种顺序都允许。
+  if (textMap) {
+    for (const [k, v] of Object.entries(textMap)) {
+      chunks.push(makeChunk('iTXt', makeItxtData(k, v)));
+    }
+  }
+  chunks.push(makeChunk('IEND', new Uint8Array(0)));
+
+  const total = chunks.reduce((s, c) => s + c.length, 0);
+  const out = new Uint8Array(total);
+  let o = 0;
+  for (const c of chunks) { out.set(c, o); o += c.length; }
+  return out;
+}
+  return { crc32, makeChunk, makeItxtData, readTextChunks, zlibDeflate, zlibInflate, paethPredictor, decodePng, isPng, decodeAnyImage, decodeImage, readMetaText, encodePng, CRC_TABLE, textEnc, textDec };
+})();
+
+// ─────────── lib/mirage.js ───────────
+const __mirage = (() => {
+  const { forward, inverse, LEVELS } = __transforms;
+  const { Xoshiro128 } = __prng;
+  const { sha256, toHex, fromHex } = __crypto;
+  const { deriveSeed, newSalt, newRandomSeed, PBKDF2_ITERATIONS, SALT_BYTES, SEED_BYTES } = __kdf;
+  const { buildMeta, parseMeta, computeSizeCheck, META_KEYWORD, META_VERSION } = __meta;
+  const { decodeImage, encodePng, readTextChunks } = __png;
+/**
+ * 浏览器版主流程 —— 对应 src/index.js。
+ *
+ * 和桌面版的关键差异：
+ *   1. 全程异步（WebCrypto 的 PBKDF2 / HMAC 都是 Promise）
+ *   2. rng 工厂要预派生：transforms 内部同步调 makeRng(tag)，
+ *      而浏览器的 sha256 是异步的 → 先算好 A/B/C/D 四个种子，再同步返回
+ *   3. 输入是 Blob/File，输出是 Uint8Array(PNG)
+ */
+
+
+
+
+
+
+
+const BLOCK_SIZE = 16;
+const TRANSFORM_TAGS = ['A', 'B', 'C', 'D'];
+
+const textEnc = new TextEncoder();
+
+/** 按档位算补边后的像素数（和桌面版 paddedPixels 一致） */
+function paddedPixels(w, h, level) {
+  switch (level) {
+    case 'L1': return w * h;
+    case 'L2':
+    case 'L5': {
+      const N = Math.max(w, h);
+      return N * N;
+    }
+    case 'L3':
+    case 'L4': {
+      const cw = Math.ceil(w / BLOCK_SIZE) * BLOCK_SIZE;
+      const ch = Math.ceil(h / BLOCK_SIZE) * BLOCK_SIZE;
+      return cw * ch;
+    }
+    default: throw new Error(`非法档位：${level}`);
+  }
+}
+
+const MAX_PIXELS = 50_000_000;
+
+function assertPixelBudget(w, h, level, maxPixels = MAX_PIXELS) {
+  const pixels = paddedPixels(w, h, level);
+  if (pixels > maxPixels) {
+    const fmt = (px) => (px >= 1e6 ? `${(px / 1e6).toFixed(1)}M` : `${px}`);
+    const mb = Math.round((pixels * 4 * 5) / 1024 / 1024);
+    throw new Error(
+      `图太大：${fmt(pixels)} 像素（原图 ${w}×${h}，${level} 档会补边），超过上限 ${fmt(maxPixels)}。` +
+      `约需 ${mb}MB 内存，手机上请先缩小。`
+    );
+  }
+}
+
+/** 预派生四个 tag 的种子，返回同步的 makeRng */
+async function buildRngFactory(seed) {
+  const seeds = {};
+  for (const tag of TRANSFORM_TAGS) {
+    const payload = new Uint8Array(seed.length + 1 + textEnc.encode(tag).length);
+    payload.set(seed, 0);
+    payload[seed.length] = '|'.charCodeAt(0);
+    payload.set(textEnc.encode(tag), seed.length + 1);
+    const h = await sha256(payload);
+    seeds[tag] = h.subarray(0, 16);
+  }
+  return (tag) => {
+    const s = seeds[tag];
+    if (!s) throw new Error(`未知的 rng tag: ${tag}`);
+    return new Xoshiro128(s);
+  };
+}
+
+/**
+ * 混淆。
+ * @param {{file: Blob, level: string, password?: string, keyMode?: 'embedded'|'file'}} opts
+ */
+async function obfuscate({ file, level, password, keyMode = 'embedded' }) {
+  if (!LEVELS.includes(level)) throw new Error(`非法档位：${level}`);
+  if (!['embedded', 'file'].includes(keyMode)) throw new Error(`非法 keyMode：${keyMode}`);
+
+  const img = await decodeImage(file);
+  assertPixelBudget(img.width, img.height, level);
+
+  const usePassword = typeof password === 'string' && password.length > 0;
+  const origW = img.width;
+  const origH = img.height;
+
+  let seed, meta;
+  if (usePassword) {
+    const salt = newSalt();
+    const d = await deriveSeed(password, salt);
+    seed = d.seed;
+    meta = buildMeta({
+      level, origW, origH,
+      salt, check: d.check,
+      seedMode: 'password',
+      iterations: PBKDF2_ITERATIONS,
+      blockSize: BLOCK_SIZE,
+      sizeCheck: await computeSizeCheck(seed, level, origW, origH, BLOCK_SIZE),
+    });
+  } else {
+    seed = newRandomSeed();
+    meta = buildMeta({
+      level, origW, origH,
+      seed,                     // ← 必须带上：random 模式把种子本身写进元数据
+      seedMode: 'random',
+      blockSize: BLOCK_SIZE,
+      sizeCheck: await computeSizeCheck(seed, level, origW, origH, BLOCK_SIZE),
+    });
+  }
+
+  const makeRng = await buildRngFactory(seed);
+  const out = forward(img, level, makeRng, { origW, origH, blockSize: BLOCK_SIZE });
+
+  // 组装 PNG（embedded 模式把元数据写进去）
+  const textMap = keyMode === 'embedded' ? { [META_KEYWORD]: JSON.stringify(meta) } : null;
+  const png = await encodePng(out.width, out.height, out.data, textMap);
+
+  return {
+    png,
+    meta,
+    width: out.width,
+    height: out.height,
+    origW,
+    origH,
+    level,
+    seedMode: meta.seedMode,
+    keyMode,
+  };
+}
+
+/**
+ * 还原。
+ * @param {{file: Blob, password?: string, meta?: object}} opts
+ */
+async function deobfuscate({ file, password, meta: metaOverride }) {
+  // 读 PNG 里的元数据；meta override 用于 .key 文件模式
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  let meta = metaOverride;
+
+  if (!meta) {
+    const texts = readTextChunks(bytes);
+    const raw = texts[META_KEYWORD];
+    if (!raw) {
+      throw new Error('这张图里没有 mirage 元数据（可能是普通图片，或用了 .key 文件模式）');
+    }
+    meta = parseMeta(raw);
+  } else {
+    meta = parseMeta(meta);
+  }
+
+  // 还原种子
+  let seed;
+  if (meta.seedMode === 'password') {
+    if (!password) throw new Error('这张图是密码模式生成的，需要输入密码');
+    const salt = fromHex(meta.salt);
+    if (salt.length !== SALT_BYTES) throw new Error('元数据里的盐长度不对');
+    const d = await deriveSeed(password, salt);
+    seed = d.seed;
+    const expect = toHex(d.check);
+    if (expect !== meta.check) throw new Error('密码错误（校验值对不上）');
+  } else {
+    seed = fromHex(meta.seed);
+    if (seed.length !== SEED_BYTES) throw new Error('元数据里的种子长度不对');
+  }
+
+  // sizeCheck 校验（防止宽高/档位被改）
+  const expectCheck = await computeSizeCheck(seed, meta.level, meta.origW, meta.origH, meta.blockSize);
+  if (expectCheck !== meta.sizeCheck) {
+    throw new Error('sizeCheck 对不上：元数据可能被改过，或者拿错了 .key 文件');
+  }
+
+  const img = await decodeImage(file);
+  // 尺寸自洽
+  const expect = paddedPixels(meta.origW, meta.origH, meta.level);
+  if (img.width * img.height !== expect) {
+    throw new Error(`尺寸对不上：元数据说应该是 ${expect} 像素，实际是 ${img.width}×${img.height}`);
+  }
+
+  const makeRng = await buildRngFactory(seed);
+  const out = inverse(img, meta.level, makeRng, {
+    origW: meta.origW,
+    origH: meta.origH,
+    blockSize: meta.blockSize,
+  });
+
+  const png = await encodePng(out.width, out.height, out.data, null);
+  return {
+    png,
+    width: out.width,
+    height: out.height,
+    level: meta.level,
+    seedMode: meta.seedMode,
+  };
+}
+
+/** 只读元数据（不解像素） */
+async function info(file) {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const texts = readTextChunks(bytes);
+  const raw = texts[META_KEYWORD];
+  if (!raw) return null;
+  return parseMeta(raw);
+}
+  return { paddedPixels, assertPixelBudget, buildRngFactory, obfuscate, deobfuscate, info, BLOCK_SIZE, TRANSFORM_TAGS, textEnc, MAX_PIXELS };
+})();
+
+
+const { obfuscate, deobfuscate, info, paddedPixels } = __mirage;
+// 自测入口用：把 PNG 原语也挂到 window（只在 #selftest 用）
+window.__mirageTest = { encodePng: __png.encodePng, decodePng: __png.decodePng };
+
+/**
+ * 浏览器版 UI 逻辑。
+ * 所有图片处理都在本机做——不上传任何东西。
+ */
+
+
+const $ = (id) => document.getElementById(id);
+
+const state = {
+  file: null,
+  fileName: '',
+  level: 'L5',
+  keyMode: 'embedded',
+  meta: null,
+  busy: false,
+};
+
+const picker = $('picker');
+const fileInput = $('fileInput');
+const previewImg = $('previewImg');
+const previewBox = $('preview');
+const panel = $('panel');
+const progress = $('progress');
+
+// ───────────────── 选图 ─────────────────
+
+fileInput.addEventListener('change', async (e) => {
+  const f = e.target.files && e.target.files[0];
+  if (f) await loadFile(f);
+});
+
+picker.addEventListener('dragover', (e) => { e.preventDefault(); picker.classList.add('drag'); });
+picker.addEventListener('dragleave', () => picker.classList.remove('drag'));
+picker.addEventListener('drop', async (e) => {
+  e.preventDefault();
+  picker.classList.remove('drag');
+  const f = e.dataTransfer.files && e.dataTransfer.files[0];
+  if (f) await loadFile(f);
+});
+
+async function loadFile(file) {
+  state.file = file;
+  state.fileName = file.name;
+
+  // 预览
+  const url = URL.createObjectURL(file);
+  previewImg.onload = () => URL.revokeObjectURL(url);
+  previewImg.src = url;
+  picker.hidden = true;
+  previewBox.hidden = false;
+  panel.hidden = false;
+  $('result').hidden = true;
+
+  // 读元数据（判断是不是已经混淆过的图）
+  try {
+    state.meta = await info(file);
+  } catch {
+    state.meta = null;
+  }
+  updateBadge();
+  updateButtons();
+
+  // 大图提醒
+  const img = previewImg;
+  img.onload = () => {
+    const px = img.naturalWidth * img.naturalHeight;
+    if (px > 20_000_000) {
+      setResult('ok', `<div class="row"><span>提示</span><span>这张图 ${(px / 1e6).toFixed(0)}M 像素，手机处理可能要等十几秒</span></div>`);
+    }
+  };
+}
+
+function updateBadge() {
+  const b = $('badge');
+  if (!state.file) {
+    b.textContent = '未选图';
+    b.className = 'badge';
+  } else if (state.meta) {
+    b.textContent = `已混淆 · ${state.meta.level} · 可还原`;
+    b.className = 'badge on';
+  } else {
+    b.textContent = '普通图片';
+    b.className = 'badge';
+  }
+}
+
+function updateButtons() {
+  const has = !!state.file;
+  $('btnObf').disabled = !has || state.busy;
+  // 只有带 mirage 元数据的图才能「还原」
+  $('btnDeobf').disabled = !has || state.busy || !state.meta;
+}
+
+// ───────────────── 档位 ─────────────────
+
+$('levels').addEventListener('click', (e) => {
+  const btn = e.target.closest('.level');
+  if (!btn) return;
+  document.querySelectorAll('.level').forEach((b) => b.classList.remove('active'));
+  btn.classList.add('active');
+  state.level = btn.dataset.level;
+});
+
+// ───────────────── 密钥模式 ─────────────────
+
+$('keyMode').addEventListener('click', (e) => {
+  const btn = e.target.closest('.seg');
+  if (!btn) return;
+  document.querySelectorAll('.seg').forEach((b) => b.classList.remove('active'));
+  btn.classList.add('active');
+  state.keyMode = btn.dataset.mode;
+  $('keyHint').textContent = state.keyMode === 'embedded'
+    ? '元数据写进 PNG，图自带全部信息'
+    : '图里什么都不留；.key 文件丢了就永久还原不了';
+});
+
+// ───────────────── 混淆 / 还原 ─────────────────
+
+$('btnObf').addEventListener('click', () => run(obfuscate));
+$('btnDeobf').addEventListener('click', () => run(deobfuscate));
+
+async function run(fn) {
+  if (!state.file || state.busy) return;
+  setBusy(true);
+  setProgress('正在读取图片…');
+
+  const t0 = performance.now();
+  try {
+    const isObf = fn === obfuscate;
+
+    if (isObf) {
+      // 提前算一下补边后的尺寸，给用户一个心理预期
+      const pad = paddedPixels(previewImg.naturalWidth, previewImg.naturalHeight, state.level);
+      setProgress(`正在${state.level}混淆…（${(pad / 1e6).toFixed(1)}M 像素）`);
+    } else {
+      setProgress('正在还原…');
+    }
+
+    // 让浏览器有机会把进度文字画出来
+    await new Promise((r) => setTimeout(r, 20));
+
+    const res = isObf
+      ? await obfuscate({ file: state.file, level: state.level, password: $('password').value, keyMode: state.keyMode })
+      : await deobfuscate({ file: state.file, password: $('password').value });
+
+    const ms = Math.round(performance.now() - t0);
+    const blob = new Blob([res.png], { type: 'image/png' });
+    const baseName = state.fileName.replace(/\.[^.]+$/, '').replace(/\.混淆$/, '');
+    const outName = isObf ? `${baseName}.混淆.png` : `${baseName}.还原.png`;
+
+    // 更新预览
+    const url = URL.createObjectURL(blob);
+    previewImg.onload = () => URL.revokeObjectURL(url);
+    previewImg.src = url;
+
+    // 结果卡
+    if (isObf) {
+      setResult('ok', `
+        <div class="row"><span>已混淆</span><span>${outName}</span></div>
+        <div class="row"><span>档位</span><span>${res.level}${res.keyMode === 'file' ? ' · 独立 .key' : ''}</span></div>
+        <div class="row"><span>尺寸</span><span>${res.origW}×${res.origH} → ${res.width}×${res.height}</span></div>
+        <div class="row"><span>耗时</span><span>${(ms / 1000).toFixed(1)}s</span></div>
+        <div class="row"><span>大小</span><span>${(blob.size / 1024 / 1024).toFixed(1)} MB</span></div>
+        ${res.keyMode === 'file' ? '<div class="row"><span>提醒</span><span>记得把 .key 文件一起保存</span></div>' : ''}
+        <a class="btn-download" download="${outName}" href="${url}">保存混淆图</a>
+      `);
+      // 更新状态：现在这张是 mirage 图了
+      state.meta = res.meta;
+      state.file = new File([blob], outName, { type: 'image/png' });
+      state.fileName = outName;
+    } else {
+      setResult('ok', `
+        <div class="row"><span>已还原</span><span>${outName}</span></div>
+        <div class="row"><span>尺寸</span><span>${res.width}×${res.height}</span></div>
+        <div class="row"><span>耗时</span><span>${(ms / 1000).toFixed(1)}s</span></div>
+        <div class="row"><span>大小</span><span>${(blob.size / 1024 / 1024).toFixed(1)} MB</span></div>
+        <a class="btn-download" download="${outName}" href="${url}">保存还原图</a>
+      `);
+      state.meta = null;
+      state.file = new File([blob], outName, { type: 'image/png' });
+      state.fileName = outName;
+    }
+
+    // .key 文件模式：额外给一个下载
+    if (isObf && res.keyMode === 'file' && res.meta) {
+      const keyBlob = new Blob([JSON.stringify(res.meta, null, 2)], { type: 'application/json' });
+      const keyUrl = URL.createObjectURL(keyBlob);
+      const keyName = `${baseName}.混淆.key.json`;
+      const a = document.createElement('a');
+      a.className = 'btn-download';
+      a.download = keyName;
+      a.href = keyUrl;
+      a.textContent = '保存 .key 文件';
+      a.style.background = 'rgba(255,255,255,0.1)';
+      a.style.color = 'var(--text)';
+      a.style.marginTop = '8px';
+      $('result').appendChild(a);
+    }
+
+    updateBadge();
+  } catch (e) {
+    setResult('err', `<div style="color:var(--err);font-weight:600;margin-bottom:6px">出错了</div><div>${escapeHtml(e.message || String(e))}</div>`);
+  } finally {
+    setBusy(false);
+    progress.hidden = true;
+  }
+}
+
+// ───────────────── 辅助 ─────────────────
+
+function setBusy(b) {
+  state.busy = b;
+  progress.hidden = !b;
+  updateButtons();
+}
+
+function setProgress(text) {
+  progress.hidden = false;
+  $('progressText').textContent = text;
+}
+
+function setResult(kind, html) {
+  const el = $('result');
+  el.hidden = false;
+  el.className = 'result' + (kind ? ' ' + kind : '');
+  el.innerHTML = html;
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+// ───────────────── PWA ─────────────────
+
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('sw.js').catch(() => { /* 单文件版没有 sw，忽略 */ });
+  });
+}
+
+// ───────────────── 自测模式（URL 带 #selftest） ─────────────────
+// 单文件分发时没法自动化点「选图片」，所以留一个能在页面里跑的验证入口。
+
+if (location.hash === '#selftest') {
+  (async () => {
+    const { decodePng, encodePng } = await import('./lib/png.js').catch(() => ({}));
+    // 单文件版没有独立模块可 import，直接用全局注入的 API
+    const logs = [];
+    const ok = (b, s) => logs.push((b ? '✓ ' : '✗ ') + s);
+    try {
+      const W = 32, H = 24;
+      const rgba = new Uint8Array(W * H * 4);
+      for (let i = 0; i < rgba.length; i++) rgba[i] = (i * 13) & 0xff;
+      // 这里的 encodePng/decodePng 由 build-single 注入到 window.__mirageTest
+      const api = window.__mirageTest;
+      if (!api) throw new Error('自测 API 未注入（正常页面可忽略）');
+      const png = await api.encodePng(W, H, rgba, { t: '自测中文' });
+      const back = await api.decodePng(png);
+      let same = back.width === W && back.height === H;
+      if (same) for (let i = 0; i < rgba.length; i++) if (rgba[i] !== back.data[i]) { same = false; break; }
+      ok(same, 'PNG 编解码往返');
+      for (const lv of ['L1','L2','L3','L4','L5']) {
+        const enc = await obfuscate({ file: new Blob([png], { type: 'image/png' }), level: lv, password: '自测' });
+        const dec = await deobfuscate({ file: new Blob([enc.png], { type: 'image/png' }), password: '自测' });
+        const out = await api.decodePng(dec.png);
+        let s2 = out.width === W && out.height === H;
+        if (s2) for (let i = 0; i < rgba.length; i++) if (rgba[i] !== out.data[i]) { s2 = false; break; }
+        ok(s2, `${lv} 混淆→还原`);
+      }
+    } catch (e) {
+      logs.push('✗ 自测出错: ' + e.message);
+    }
+    document.body.innerHTML = '<pre style="padding:20px;font-family:monospace;color:#e8eefc;background:#0a1020;white-space:pre-wrap">'
+      + '潮汐 mirage · 自测\n\n' + logs.join('\n') + '</pre>';
+  })();
+}
+
+})();
+</script>
+</body>
+</html>
