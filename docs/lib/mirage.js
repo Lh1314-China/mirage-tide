@@ -46,8 +46,11 @@ function assertPixelBudget(w, h, level, maxPixels = MAX_PIXELS) {
   if (pixels > maxPixels) {
     const fmt = (px) => (px >= 1e6 ? `${(px / 1e6).toFixed(1)}M` : `${px}`);
     const mb = Math.round((pixels * 4 * 5) / 1024 / 1024);
+    // 2026-12-09 砚审 P2-3.1：只有 L2–L5 会补边，L1 是逐像素置换、不补边。
+    // 旧文案对 L1 也说「会补边」，而用户恰恰已经在用 L1。
+    const note = level === 'L1' ? '' : `，${level} 档会补边`;
     throw new Error(
-      `图太大：${fmt(pixels)} 像素（原图 ${w}×${h}，${level} 档会补边），超过上限 ${fmt(maxPixels)}。` +
+      `图太大：${fmt(pixels)} 像素（原图 ${w}×${h}${note}），超过上限 ${fmt(maxPixels)}。` +
       `约需 ${mb}MB 内存，手机上请先缩小。`
     );
   }

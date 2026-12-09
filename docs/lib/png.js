@@ -95,14 +95,19 @@ export function readTextChunks(bytes) {
       // transKeyword \0
       while (p < dataStart + len && bytes[p] !== 0) p++;
       p++;
-      if (compFlag === 0) {
+      if (compFlag === 0 && !(keyword in result)) {
         result[keyword] = textDec.decode(bytes.subarray(p, dataStart + len));
       }
     } else if (type === 'tEXt') {
       let kwEnd = dataStart;
       while (kwEnd < dataStart + len && bytes[kwEnd] !== 0) kwEnd++;
       const keyword = textDec.decode(bytes.subarray(dataStart, kwEnd));
-      result[keyword] = textDec.decode(bytes.subarray(kwEnd + 1, dataStart + len));
+      // 2026-12-09 砚审 P2-3.3：重复 keyword 取**第一个**，和桌面 png-io.js
+      // 的 readTextChunk（命中即 return）保持一致。之前这里是覆盖写（最后一个赢），
+      // 同一张图两端会读出不同 meta；随机模式的 seed 就在 meta 里。
+      if (!(keyword in result)) {
+        result[keyword] = textDec.decode(bytes.subarray(kwEnd + 1, dataStart + len));
+      }
     } else if (type === 'IEND') {
       break;
     }
@@ -118,15 +123,25 @@ export function readTextChunks(bytes) {
  * 不支持时退回无压缩（stored 块）。
  */
 async function zlibDeflate(raw) {
-  if (typeof CompressionStream !== 'undefined') {
-    const cs = new CompressionStream('deflate');
-    const writer = cs.writable.getWriter();
-    writer.write(raw);
-    writer.close();
-    const buf = await new Response(cs.readable).arrayBuffer();
-    return new Uint8Array(buf);
+  // 2026-12-09 砚审 P1-3：没有 CompressionStream 时**不许**退回 raw。
+  // raw 是未压缩的扫描线，塞进 IDAT 就是一张谁都打不开的废图，
+  // 而界面会照常显示「已混淆」——用户拿到的是坏文件却以为自己成功了。
+  // 宁可明确失败，也不要静默产出坏文件。
+  if (typeof CompressionStream === 'undefined') {
+    throw new Error('这个浏览器太老，不支持 CompressionStream，没法生成 PNG。请升级浏览器（Safari 需 16.4 以上）。');
   }
-  return raw; // 理论上升级浏览器才有，老浏览器给了也别崩
+  const cs = new CompressionStream('deflate');
+  const writer = cs.writable.getWriter();
+  try {
+    // 2026-12-09 砚审 P1-2：这两个 promise 不 await，inflate 失败时会各自
+    // reject 且没人接，浏览器控制台一条 Unhandled (in promise)，message 还是空的。
+    await writer.write(raw);
+    await writer.close();
+  } catch (e) {
+    throw new Error(`PNG 压缩失败：${e && e.message ? e.message : '未知错误'}`);
+  }
+  const buf = await new Response(cs.readable).arrayBuffer();
+  return new Uint8Array(buf);
 }
 
 // ─────────────────────── 解码 ───────────────────────
@@ -145,9 +160,18 @@ async function zlibInflate(bytes) {
   }
   const ds = new DecompressionStream('deflate');
   const writer = ds.writable.getWriter();
-  writer.write(bytes);
-  writer.close();
-  return new Uint8Array(await new Response(ds.readable).arrayBuffer());
+  try {
+    // 同上：不 await 就会留下未处理的 rejection（实测能把 Node 进程直接干掉）。
+    await writer.write(bytes);
+    await writer.close();
+  } catch (e) {
+    throw new Error('PNG 数据损坏，解压失败（文件可能不完整）');
+  }
+  try {
+    return new Uint8Array(await new Response(ds.readable).arrayBuffer());
+  } catch (e) {
+    throw new Error('PNG 数据损坏，解压失败（文件可能不完整）');
+  }
 }
 
 function paethPredictor(a, b, c) {
@@ -204,6 +228,17 @@ export async function decodePng(bytes) {
   if (ihdr.interlace !== 0) throw new Error('不支持隔行扫描 PNG');
   if (![0, 2, 4, 6].includes(ihdr.colorType)) {
     throw new Error(`不支持的 PNG 颜色类型：${ihdr.colorType}（调色板图请先转换）`);
+  }
+  // 2026-12-09 砚审 P1-1：预算必须在**解压之前**判，而且不依赖 IDAT 是否存在。
+  // 之前 assertPixelBudget 排在 decodeImage 之后：一张 IHDR 写 8000×8000、
+  // IDAT 只有几百字节的文件，会先吃掉 256MB 再被告知「图太大」，
+  // 手机上一个标签页就没了。这里按声明尺寸先挡一道。
+  const pixels = ihdr.width * ihdr.height;
+  if (pixels > 60_000_000) {
+    throw new Error(
+      `图片太大：${ihdr.width}×${ihdr.height}（${(pixels / 1e6).toFixed(1)}M 像素），` +
+      `超过 60.0M 上限，请先缩小再试。`
+    );
   }
   if (idatParts.length === 0) throw new Error('PNG 缺少 IDAT');
 

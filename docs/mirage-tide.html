@@ -281,9 +281,8 @@ input:focus { border-color: var(--accent); }
         <label>密钥存放</label>
         <div class="segmented" id="keyMode">
           <button class="seg active" data-mode="embedded">嵌入图片</button>
-          <button class="seg" data-mode="file">独立 .key</button>
         </div>
-        <p class="hint" id="keyHint">元数据写进 PNG，图自带全部信息</p>
+        <p class="hint" id="keyHint">元数据写进 PNG，图自带全部信息；「独立 .key」目前只有桌面 CLI 支持</p>
       </div>
 
       <div class="actions">
@@ -1077,14 +1076,19 @@ function readTextChunks(bytes) {
       // transKeyword \0
       while (p < dataStart + len && bytes[p] !== 0) p++;
       p++;
-      if (compFlag === 0) {
+      if (compFlag === 0 && !(keyword in result)) {
         result[keyword] = textDec.decode(bytes.subarray(p, dataStart + len));
       }
     } else if (type === 'tEXt') {
       let kwEnd = dataStart;
       while (kwEnd < dataStart + len && bytes[kwEnd] !== 0) kwEnd++;
       const keyword = textDec.decode(bytes.subarray(dataStart, kwEnd));
-      result[keyword] = textDec.decode(bytes.subarray(kwEnd + 1, dataStart + len));
+      // 2026-12-09 砚审 P2-3.3：重复 keyword 取**第一个**，和桌面 png-io.js
+      // 的 readTextChunk（命中即 return）保持一致。之前这里是覆盖写（最后一个赢），
+      // 同一张图两端会读出不同 meta；随机模式的 seed 就在 meta 里。
+      if (!(keyword in result)) {
+        result[keyword] = textDec.decode(bytes.subarray(kwEnd + 1, dataStart + len));
+      }
     } else if (type === 'IEND') {
       break;
     }
@@ -1100,15 +1104,25 @@ function readTextChunks(bytes) {
  * 不支持时退回无压缩（stored 块）。
  */
 async function zlibDeflate(raw) {
-  if (typeof CompressionStream !== 'undefined') {
-    const cs = new CompressionStream('deflate');
-    const writer = cs.writable.getWriter();
-    writer.write(raw);
-    writer.close();
-    const buf = await new Response(cs.readable).arrayBuffer();
-    return new Uint8Array(buf);
+  // 2026-12-09 砚审 P1-3：没有 CompressionStream 时**不许**退回 raw。
+  // raw 是未压缩的扫描线，塞进 IDAT 就是一张谁都打不开的废图，
+  // 而界面会照常显示「已混淆」——用户拿到的是坏文件却以为自己成功了。
+  // 宁可明确失败，也不要静默产出坏文件。
+  if (typeof CompressionStream === 'undefined') {
+    throw new Error('这个浏览器太老，不支持 CompressionStream，没法生成 PNG。请升级浏览器（Safari 需 16.4 以上）。');
   }
-  return raw; // 理论上升级浏览器才有，老浏览器给了也别崩
+  const cs = new CompressionStream('deflate');
+  const writer = cs.writable.getWriter();
+  try {
+    // 2026-12-09 砚审 P1-2：这两个 promise 不 await，inflate 失败时会各自
+    // reject 且没人接，浏览器控制台一条 Unhandled (in promise)，message 还是空的。
+    await writer.write(raw);
+    await writer.close();
+  } catch (e) {
+    throw new Error(`PNG 压缩失败：${e && e.message ? e.message : '未知错误'}`);
+  }
+  const buf = await new Response(cs.readable).arrayBuffer();
+  return new Uint8Array(buf);
 }
 
 // ─────────────────────── 解码 ───────────────────────
@@ -1127,9 +1141,18 @@ async function zlibInflate(bytes) {
   }
   const ds = new DecompressionStream('deflate');
   const writer = ds.writable.getWriter();
-  writer.write(bytes);
-  writer.close();
-  return new Uint8Array(await new Response(ds.readable).arrayBuffer());
+  try {
+    // 同上：不 await 就会留下未处理的 rejection（实测能把 Node 进程直接干掉）。
+    await writer.write(bytes);
+    await writer.close();
+  } catch (e) {
+    throw new Error('PNG 数据损坏，解压失败（文件可能不完整）');
+  }
+  try {
+    return new Uint8Array(await new Response(ds.readable).arrayBuffer());
+  } catch (e) {
+    throw new Error('PNG 数据损坏，解压失败（文件可能不完整）');
+  }
 }
 
 function paethPredictor(a, b, c) {
@@ -1186,6 +1209,17 @@ async function decodePng(bytes) {
   if (ihdr.interlace !== 0) throw new Error('不支持隔行扫描 PNG');
   if (![0, 2, 4, 6].includes(ihdr.colorType)) {
     throw new Error(`不支持的 PNG 颜色类型：${ihdr.colorType}（调色板图请先转换）`);
+  }
+  // 2026-12-09 砚审 P1-1：预算必须在**解压之前**判，而且不依赖 IDAT 是否存在。
+  // 之前 assertPixelBudget 排在 decodeImage 之后：一张 IHDR 写 8000×8000、
+  // IDAT 只有几百字节的文件，会先吃掉 256MB 再被告知「图太大」，
+  // 手机上一个标签页就没了。这里按声明尺寸先挡一道。
+  const pixels = ihdr.width * ihdr.height;
+  if (pixels > 60_000_000) {
+    throw new Error(
+      `图片太大：${ihdr.width}×${ihdr.height}（${(pixels / 1e6).toFixed(1)}M 像素），` +
+      `超过 60.0M 上限，请先缩小再试。`
+    );
   }
   if (idatParts.length === 0) throw new Error('PNG 缺少 IDAT');
 
@@ -1426,8 +1460,11 @@ function assertPixelBudget(w, h, level, maxPixels = MAX_PIXELS) {
   if (pixels > maxPixels) {
     const fmt = (px) => (px >= 1e6 ? `${(px / 1e6).toFixed(1)}M` : `${px}`);
     const mb = Math.round((pixels * 4 * 5) / 1024 / 1024);
+    // 2026-12-09 砚审 P2-3.1：只有 L2–L5 会补边，L1 是逐像素置换、不补边。
+    // 旧文案对 L1 也说「会补边」，而用户恰恰已经在用 L1。
+    const note = level === 'L1' ? '' : `，${level} 档会补边`;
     throw new Error(
-      `图太大：${fmt(pixels)} 像素（原图 ${w}×${h}，${level} 档会补边），超过上限 ${fmt(maxPixels)}。` +
+      `图太大：${fmt(pixels)} 像素（原图 ${w}×${h}${note}），超过上限 ${fmt(maxPixels)}。` +
       `约需 ${mb}MB 内存，手机上请先缩小。`
     );
   }
@@ -1733,13 +1770,19 @@ async function run(fn) {
     await new Promise((r) => setTimeout(r, 20));
 
     const res = isObf
-      ? await obfuscate({ file: state.file, level: state.level, password: $('password').value, keyMode: state.keyMode })
+      // 2026-12-09 砚审 P1-4：网页端只走嵌入模式。
+      // 「独立 .key」能生成、但这一版 UI 读不回来（刷新后连按钮都是灰的），
+      // 手机上等于单行道。宁可先不给，也不要让界面承诺做不到的事。
+      ? await obfuscate({ file: state.file, level: state.level, password: $('password').value, keyMode: 'embedded' })
       : await deobfuscate({ file: state.file, password: $('password').value });
 
     const ms = Math.round(performance.now() - t0);
     const blob = new Blob([res.png], { type: 'image/png' });
     const baseName = state.fileName.replace(/\.[^.]+$/, '').replace(/\.混淆$/, '');
     const outName = isObf ? `${baseName}.混淆.png` : `${baseName}.还原.png`;
+    // 2026-12-09 砚审 P2-3.7：文件名是用户给的，拼进 innerHTML（含 download 属性）
+    // 之前没转义——带引号会破坏属性、带 < 会破坏布局。这里统一转义后用 safeName。
+    const safeName = escapeHtml(outName);
 
     // 更新预览
     const url = URL.createObjectURL(blob);
@@ -1749,13 +1792,13 @@ async function run(fn) {
     // 结果卡
     if (isObf) {
       setResult('ok', `
-        <div class="row"><span>已混淆</span><span>${outName}</span></div>
+        <div class="row"><span>已混淆</span><span>${safeName}</span></div>
         <div class="row"><span>档位</span><span>${res.level}${res.keyMode === 'file' ? ' · 独立 .key' : ''}</span></div>
         <div class="row"><span>尺寸</span><span>${res.origW}×${res.origH} → ${res.width}×${res.height}</span></div>
         <div class="row"><span>耗时</span><span>${(ms / 1000).toFixed(1)}s</span></div>
         <div class="row"><span>大小</span><span>${(blob.size / 1024 / 1024).toFixed(1)} MB</span></div>
         ${res.keyMode === 'file' ? '<div class="row"><span>提醒</span><span>记得把 .key 文件一起保存</span></div>' : ''}
-        <a class="btn-download" download="${outName}" href="${url}">保存混淆图</a>
+        <a class="btn-download" download="${safeName}" href="${url}">保存混淆图</a>
       `);
       // 更新状态：现在这张是 mirage 图了
       state.meta = res.meta;
@@ -1763,11 +1806,11 @@ async function run(fn) {
       state.fileName = outName;
     } else {
       setResult('ok', `
-        <div class="row"><span>已还原</span><span>${outName}</span></div>
+        <div class="row"><span>已还原</span><span>${safeName}</span></div>
         <div class="row"><span>尺寸</span><span>${res.width}×${res.height}</span></div>
         <div class="row"><span>耗时</span><span>${(ms / 1000).toFixed(1)}s</span></div>
         <div class="row"><span>大小</span><span>${(blob.size / 1024 / 1024).toFixed(1)} MB</span></div>
-        <a class="btn-download" download="${outName}" href="${url}">保存还原图</a>
+        <a class="btn-download" download="${safeName}" href="${url}">保存还原图</a>
       `);
       state.meta = null;
       state.file = new File([blob], outName, { type: 'image/png' });

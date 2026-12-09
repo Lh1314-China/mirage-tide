@@ -141,13 +141,19 @@ async function run(fn) {
     await new Promise((r) => setTimeout(r, 20));
 
     const res = isObf
-      ? await obfuscate({ file: state.file, level: state.level, password: $('password').value, keyMode: state.keyMode })
+      // 2026-12-09 砚审 P1-4：网页端只走嵌入模式。
+      // 「独立 .key」能生成、但这一版 UI 读不回来（刷新后连按钮都是灰的），
+      // 手机上等于单行道。宁可先不给，也不要让界面承诺做不到的事。
+      ? await obfuscate({ file: state.file, level: state.level, password: $('password').value, keyMode: 'embedded' })
       : await deobfuscate({ file: state.file, password: $('password').value });
 
     const ms = Math.round(performance.now() - t0);
     const blob = new Blob([res.png], { type: 'image/png' });
     const baseName = state.fileName.replace(/\.[^.]+$/, '').replace(/\.混淆$/, '');
     const outName = isObf ? `${baseName}.混淆.png` : `${baseName}.还原.png`;
+    // 2026-12-09 砚审 P2-3.7：文件名是用户给的，拼进 innerHTML（含 download 属性）
+    // 之前没转义——带引号会破坏属性、带 < 会破坏布局。这里统一转义后用 safeName。
+    const safeName = escapeHtml(outName);
 
     // 更新预览
     const url = URL.createObjectURL(blob);
@@ -157,13 +163,13 @@ async function run(fn) {
     // 结果卡
     if (isObf) {
       setResult('ok', `
-        <div class="row"><span>已混淆</span><span>${outName}</span></div>
+        <div class="row"><span>已混淆</span><span>${safeName}</span></div>
         <div class="row"><span>档位</span><span>${res.level}${res.keyMode === 'file' ? ' · 独立 .key' : ''}</span></div>
         <div class="row"><span>尺寸</span><span>${res.origW}×${res.origH} → ${res.width}×${res.height}</span></div>
         <div class="row"><span>耗时</span><span>${(ms / 1000).toFixed(1)}s</span></div>
         <div class="row"><span>大小</span><span>${(blob.size / 1024 / 1024).toFixed(1)} MB</span></div>
         ${res.keyMode === 'file' ? '<div class="row"><span>提醒</span><span>记得把 .key 文件一起保存</span></div>' : ''}
-        <a class="btn-download" download="${outName}" href="${url}">保存混淆图</a>
+        <a class="btn-download" download="${safeName}" href="${url}">保存混淆图</a>
       `);
       // 更新状态：现在这张是 mirage 图了
       state.meta = res.meta;
@@ -171,11 +177,11 @@ async function run(fn) {
       state.fileName = outName;
     } else {
       setResult('ok', `
-        <div class="row"><span>已还原</span><span>${outName}</span></div>
+        <div class="row"><span>已还原</span><span>${safeName}</span></div>
         <div class="row"><span>尺寸</span><span>${res.width}×${res.height}</span></div>
         <div class="row"><span>耗时</span><span>${(ms / 1000).toFixed(1)}s</span></div>
         <div class="row"><span>大小</span><span>${(blob.size / 1024 / 1024).toFixed(1)} MB</span></div>
-        <a class="btn-download" download="${outName}" href="${url}">保存还原图</a>
+        <a class="btn-download" download="${safeName}" href="${url}">保存还原图</a>
       `);
       state.meta = null;
       state.file = new File([blob], outName, { type: 'image/png' });

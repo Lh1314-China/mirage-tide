@@ -5,13 +5,16 @@
  * 版本号改了才会重新拉（配合 CACHE_NAME）。
  */
 
-const CACHE_NAME = 'mirage-tide-v1';
+// 2026-12-09：v2 —— 这次 web/ 有改动（P1 修 + 图标），必须换版本号，
+// 否则装过 PWA 的人会永远吃 v1 缓存。以后每次发版都要记得改这一行。
+const CACHE_NAME = 'mirage-tide-v2';
 const ASSETS = [
   './',
   './index.html',
   './style.css',
   './app.js',
   './manifest.json',
+  './assets/icon-512.png',
   './lib/crypto.js',
   './lib/kdf.js',
   './lib/meta.js',
