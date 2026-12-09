@@ -19,9 +19,10 @@ npx serve web   # 或任意静态服务器
 
 ```bash
 node web/build-single.mjs
+npm run sync:docs     # ← 关键：GitHub Pages 的发布源是 main /docs，不同步就永远不生效
 ```
 
-CI 会重跑这一步并 diff——不同步就红。
+CI 会重跑单文件包那一步并 diff——不同步就红。
 
 ## 提 PR 前请确认
 

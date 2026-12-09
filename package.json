@@ -61,7 +61,8 @@
   "scripts": {
     "test": "node --test",
     "bench": "node bench/bench.mjs",
-    "build:web": "node web/build-single.mjs",
+    "build:web": "node web/build-single.mjs && node web/sync-docs.mjs",
+    "sync:docs": "node web/sync-docs.mjs",
     "check:web": "node --check web/app.js && node --check web/lib/png.js && node --check web/lib/mirage.js",
     "prepublishOnly": "npm test"
   }
